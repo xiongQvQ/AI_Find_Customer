@@ -18,3 +18,15 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]
+
+# The language server resolves this file as the project root, so the
+# pyright settings live here rather than in a config at the repository
+# root — without them the server falls back to a Python 2 grammar and
+# reports "str is not defined" on every builtin.
+[tool.pyright]
+include = ["."]
+exclude = ["**/.venv", "**/__pycache__", "output", "**/node_modules"]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"
+reportMissingImports = "none"
+reportMissingModuleSource = "none"

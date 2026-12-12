@@ -351,7 +351,12 @@ def run_hunt_payload(args: argparse.Namespace, payload: dict[str, Any]) -> dict[
             "campaign": campaign_summary,
         }
         report("completed", "Queue job completed", hunt_id=hunt_id)
-        _notify_feishu(render_hunt_completed_text(final_result))
+        # The job already succeeded; a refused notification must not turn it
+        # into a reported failure (and send a second, wrong notification).
+        try:
+            _notify_feishu(render_hunt_completed_text(final_result))
+        except Exception as exc:
+            logger.warning("failed to send completion notification for hunt=%s: %s", hunt_id[:8], exc)
         return final_result
     except Exception as exc:
         report("failed", f"Queue job failed: {exc}", hunt_id=hunt_id)

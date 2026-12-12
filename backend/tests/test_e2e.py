@@ -70,7 +70,21 @@ FAKE_EMAIL_SEQUENCE = json.dumps({
             "sequence_number": 1,
             "email_type": "company_intro",
             "subject": "Partnerschaft mit SolarTech",
-            "body_text": "Sehr geehrte Damen und Herren...",
+            "body_text": (
+                "Sehr geehrte Damen und Herren,\n\n"
+                "wir sind ein Hersteller von Solar-Wechselrichtern und PV-Modulen mit eigener Produktionslinie "
+                "in Asien und langjähriger Erfahrung im B2B-Vertrieb. Ihre Firma EnergieDist GmbH arbeitet "
+                "im deutschen Energieverteilungsmarkt und betreut dort gewerbliche Installationsprojekte. "
+                "Genau in diesem Bereich möchten wir unseren Partnern ein zuverlässiges Sortiment an "
+                "Wechselrichtern und Modulen anbieten, das zuverlässig verfügbar bleibt und preislich "
+                "kalkulierbar ist.\n\n"
+                "Wir fertigen direkt, unterstützen OEM und ODM mit eigener Markenentwicklung, "
+                "mehrsprachigen Anleitungen und individueller Verpackung. Der Mindestbestell liegt "
+                "bei 50 Stück, die Produktionszeit beträgt etwa zwei Wochen.\n\n"
+                "Darf ich Ihnen unser Datenblatt und eine aktuelle Preisliste für 100 Stück zusenden, "
+                "damit Sie die Eignung für Ihr Sortiment prüfen können?\n\n"
+                "Mit freundlichen Grüßen\nSolarTech GmbH\nInternational Sales Team"
+            ),
             "suggested_send_day": 0,
             "personalization_points": ["solar expertise"],
             "cultural_adaptations": ["formal German"],
@@ -79,7 +93,19 @@ FAKE_EMAIL_SEQUENCE = json.dumps({
             "sequence_number": 2,
             "email_type": "product_showcase",
             "subject": "Unsere Produkte",
-            "body_text": "Wir möchten Ihnen...",
+            "body_text": (
+                "Sehr geehrte Damen und Herren,\n\n"
+                "anbei senden wir Ihnen die Übersicht unseres Sortiments an Solar-Wechselrichtern und "
+                "PV-Modulen. Die Geräte arbeiten in einem breiten Eingangsspannungsbereich und sind für "
+                "den Einsatz in gewerblichen Anlagen ausgelegt. Alle Modelle werden vor dem Versand auf "
+                "unseren Linien geprüft und dokumentiert.\n\n"
+                "Sie erhalten auf Wunsch eine technische Dokumentation, die Angaben zu Leistung, "
+                "Anschluss und Garantie sowie die dazugehörige Installationsanleitung enthält. "
+                "Für Ihre Kunden in Deutschland können wir die Unterlagen in deutscher Sprache ausliefern.\n\n"
+                "Soll ich Ihnen für einen der Modelle eine unverbindliche Preisliste inklusive "
+                "Lieferkosten nach Deutschland senden?\n\n"
+                "Mit freundlichen Grüßen\nSolarTech GmbH\nInternational Sales Team"
+            ),
             "suggested_send_day": 3,
             "personalization_points": [],
             "cultural_adaptations": [],
@@ -88,7 +114,20 @@ FAKE_EMAIL_SEQUENCE = json.dumps({
             "sequence_number": 3,
             "email_type": "partnership_proposal",
             "subject": "Zusammenarbeit",
-            "body_text": "Wir würden uns freuen...",
+            "body_text": (
+                "Sehr geehrte Damen und Herren,\n\n"
+                "wir möchten die Zusammenarbeit zwischen SolarTech GmbH und EnergieDist GmbH konkret "
+                "besprechen. Als Hersteller können wir Ihnen neben dem Produkt auch die Verpackung, "
+                "die Dokumentation und die logistische Abwicklung abnehmen, sodass Sie sich auf den "
+                "Vertrieb in Deutschland konzentrieren können.\n\n"
+                "Wir schlagen deshalb vor, ein erstes Gespräch zu führen und dabei Sortiment, "
+                "Mindestbestellmenge, Zahlungsbedingungen und Liefertermine für eine erste "
+                "Testbestellung abzustimmen. Der Mindestbestell liegt bei 50 Stück, die Produktionszeit "
+                "beträgt etwa zwei Wochen.\n\n"
+                "Wäre ein Termin in den nächsten zwei Wochen möglich? Wir richten uns gerne nach "
+                "Ihrem Kalender.\n\n"
+                "Mit freundlichen Grüßen\nSolarTech GmbH\nInternational Sales Team"
+            ),
             "suggested_send_day": 7,
             "personalization_points": [],
             "cultural_adaptations": [],

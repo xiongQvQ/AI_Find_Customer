@@ -7,6 +7,10 @@ from typing import Any
 from urllib import error, request
 
 
+class FeishuWebhookError(RuntimeError):
+    """Feishu answered the request but did not take the message."""
+
+
 def send_feishu_text(webhook_url: str, text: str) -> dict[str, Any]:
     payload = {
         "msg_type": "text",
@@ -22,12 +26,24 @@ def send_feishu_text(webhook_url: str, text: str) -> dict[str, Any]:
     try:
         with request.urlopen(req, timeout=15) as resp:
             body = resp.read().decode("utf-8") or "{}"
-            return json.loads(body)
     except error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"Feishu webhook failed: {exc.code} {detail}") from exc
     except error.URLError as exc:
         raise RuntimeError(f"Feishu webhook failed: {exc.reason}") from exc
+    try:
+        result = json.loads(body)
+    except ValueError as exc:
+        raise FeishuWebhookError("Feishu webhook returned a response that is not JSON") from exc
+    if not isinstance(result, dict):
+        raise FeishuWebhookError("Feishu webhook returned an unexpected response")
+    # Feishu answers 200 to messages it refuses as well — an unknown token, a
+    # keyword that is missing, a failed signature check. Only the body says
+    # whether the message was taken, so a 200 alone is not a delivery.
+    code = result.get("code")
+    if code != 0:
+        raise FeishuWebhookError(f"Feishu webhook rejected the message: code={code} msg={result.get('msg', '')}")
+    return result
 
 
 def render_summary_text(metrics: dict[str, Any]) -> str:

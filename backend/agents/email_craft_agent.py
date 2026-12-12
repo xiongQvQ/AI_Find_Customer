@@ -33,7 +33,7 @@ _DEFAULT_TEMPLATE_MAX_SEND_COUNT = 100
 _LOCALE_RULES: dict[str, dict[str, Any]] = {
     "de": {
         "language": "German", "formality": "formal", "script": "latin",
-        "salutation": "Sehr geehrte(r) Damen und Herren / Sehr geehrte(r) [Name]",
+        "salutation": "Sehr geehrte(r) Damen und Herren / Sehr geehrte(r) {Name}",
         "closing": "Mit freundlichen Grüßen",
         "checks": [
             "All text must be in German (no English sentences)",
@@ -44,7 +44,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "fr": {
         "language": "French", "formality": "formal", "script": "latin",
-        "salutation": "Madame, Monsieur / Madame [Nom] / Monsieur [Nom]",
+        "salutation": "Madame, Monsieur / Madame {Nom} / Monsieur {Nom}",
         "closing": "Veuillez agréer, Madame/Monsieur, l'expression de mes salutations distinguées",
         "checks": [
             "All text must be in French (no English sentences)",
@@ -55,7 +55,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "es": {
         "language": "Spanish", "formality": "formal", "script": "latin",
-        "salutation": "Estimado/a Sr./Sra. [Apellido] / A quien corresponda",
+        "salutation": "Estimado/a Sr./Sra. {Apellido} / A quien corresponda",
         "closing": "Atentamente / Un cordial saludo",
         "checks": [
             "All text must be in Spanish",
@@ -66,7 +66,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "pt": {
         "language": "Portuguese", "formality": "formal", "script": "latin",
-        "salutation": "Prezado(a) Sr./Sra. [Nome]",
+        "salutation": "Prezado(a) Sr./Sra. {Nome}",
         "closing": "Atenciosamente",
         "checks": [
             "All text must be in Portuguese",
@@ -77,7 +77,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "it": {
         "language": "Italian", "formality": "formal", "script": "latin",
-        "salutation": "Gentile Sig./Sig.ra [Cognome] / Spettabile [Azienda]",
+        "salutation": "Gentile Sig./Sig.ra {Cognome} / Spettabile {Azienda}",
         "closing": "Cordiali saluti / Distinti saluti",
         "checks": [
             "All text must be in Italian",
@@ -87,7 +87,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "nl": {
         "language": "Dutch", "formality": "semi-formal", "script": "latin",
-        "salutation": "Geachte heer/mevrouw [Naam] / Beste [Naam]",
+        "salutation": "Geachte heer/mevrouw {Naam} / Beste {Naam}",
         "closing": "Met vriendelijke groet",
         "checks": [
             "All text must be in Dutch",
@@ -97,7 +97,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "pl": {
         "language": "Polish", "formality": "formal", "script": "latin",
-        "salutation": "Szanowny Panie/Szanowna Pani [Nazwisko] / Szanowni Państwo",
+        "salutation": "Szanowny Panie/Szanowna Pani {Nazwisko} / Szanowni Państwo",
         "closing": "Z poważaniem",
         "checks": [
             "All text must be in Polish",
@@ -108,7 +108,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "ru": {
         "language": "Russian", "formality": "formal", "script": "cyrillic",
-        "salutation": "Уважаемый/Уважаемая [Имя Отчество] / Уважаемые господа",
+        "salutation": "Уважаемый/Уважаемая {Имя Отчество} / Уважаемые господа",
         "closing": "С уважением",
         "checks": [
             "All text must be in Russian using Cyrillic script",
@@ -118,7 +118,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "ja": {
         "language": "Japanese", "formality": "formal", "script": "japanese",
-        "salutation": "株式会社[会社名] [部署] [役職] [氏名]様",
+        "salutation": "株式会社{会社名} {部署} {役職} {氏名}様",
         "closing": "よろしくお願いいたします",
         "checks": [
             "All text must be in Japanese (kanji, hiragana, katakana as appropriate)",
@@ -130,7 +130,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "ko": {
         "language": "Korean", "formality": "formal", "script": "hangul",
-        "salutation": "[회사명] [직함] [성함] 귀중 / 안녕하십니까",
+        "salutation": "{회사명} {직함} {성함} 귀중 / 안녕하십니까",
         "closing": "감사합니다 / 잘 부탁드립니다",
         "checks": [
             "All text must be in Korean (Hangul)",
@@ -140,7 +140,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "zh": {
         "language": "Chinese (Simplified)", "formality": "formal", "script": "chinese_simplified",
-        "salutation": "尊敬的[姓名/职位]：/ 您好",
+        "salutation": "尊敬的{姓名/职位}：/ 您好",
         "closing": "此致 敬礼 / 期待您的回复",
         "checks": [
             "All text must be in Simplified Chinese",
@@ -161,7 +161,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "ar": {
         "language": "Arabic", "formality": "formal", "script": "arabic",
-        "salutation": "السيد/السيدة [الاسم] المحترم/المحترمة / تحية طيبة وبعد",
+        "salutation": "السيد/السيدة {الاسم} المحترم/المحترمة / تحية طيبة وبعد",
         "closing": "مع خالص التقدير والاحترام",
         "checks": [
             "All text must be in Arabic (right-to-left)",
@@ -172,7 +172,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "tr": {
         "language": "Turkish", "formality": "formal", "script": "latin",
-        "salutation": "Sayın [Ad Soyad] / Sayın Yetkili",
+        "salutation": "Sayın {Ad Soyad} / Sayın Yetkili",
         "closing": "Saygılarımla",
         "checks": [
             "All text must be in Turkish",
@@ -183,7 +183,7 @@ _LOCALE_RULES: dict[str, dict[str, Any]] = {
     },
     "en": {
         "language": "English", "formality": "professional", "script": "latin",
-        "salutation": "Dear [Name] / Dear Sir/Madam",
+        "salutation": "Dear {Name} / Dear Sir/Madam",
         "closing": "Best regards / Kind regards",
         "checks": [
             "Professional business English",
@@ -273,7 +273,14 @@ Your task: write a 3-email outreach sequence for a potential buyer/distributor, 
    - 2-3 short body paragraphs
    - blank line
    - closing line
-7. Output ONLY the JSON object — no extra text."""
+7. NEVER write a placeholder in square brackets. Do not write [Your Name],
+   [Your Title], [Phone], [Email], [Company], [Name] or any similar
+   bracketed token — the recipient receives the text exactly as written and
+   an unfilled placeholder looks like an unfinished mail merge. For the
+   salutation use the recipient's actual company or a neutral form such as
+   "Dear {Company} team" written out in full; for the closing sign with the
+   brand name only.
+8. Output ONLY the JSON object — no extra text."""
 
 
 EMAIL_FEWSHOT_EXAMPLES = """

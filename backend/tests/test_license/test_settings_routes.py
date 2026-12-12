@@ -313,10 +313,11 @@ class TestMaskHelpers:
     def test_masks_long_value(self):
         from api.settings_routes import _mask
 
+        # 2026-12-06 收紧：只保留前 3 位、中间截断，尾部不再外露
         result = _mask("sk-abcdefghijklmnop")
-        assert "****" in result
-        assert result.startswith("sk-a")
-        assert result.endswith("mnop")
+        assert result == "sk-****"
+        assert "abcdefghijkl" not in result
+        assert "mnop" not in result
 
     def test_short_value_not_masked(self):
         from api.settings_routes import _mask

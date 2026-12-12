@@ -1,4 +1,11 @@
+import io
+import json
+from urllib import error
+
+import pytest
+
 from automation.notifier import (
+    FeishuWebhookError,
     render_alert_text,
     render_discovery_batch_text,
     render_hunt_completed_text,
@@ -6,6 +13,7 @@ from automation.notifier import (
     render_hunt_started_text,
     render_send_batch_text,
     render_summary_text,
+    send_feishu_text,
 )
 
 
@@ -88,3 +96,82 @@ def test_render_discovery_and_send_batch_text():
     assert "Acme" in discovery
     assert "邮件已发送" in sending
     assert "buyer@acme.com" in sending
+
+
+class _Response:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def read(self) -> bytes:
+        return self._body
+
+
+def _stub_feishu(monkeypatch, body: bytes) -> list:
+    calls = []
+
+    def fake_urlopen(req, timeout=0):
+        calls.append((json.loads(req.data), timeout))
+        return _Response(body)
+
+    monkeypatch.setattr("automation.notifier.request.urlopen", fake_urlopen)
+    return calls
+
+
+def test_send_feishu_text_posts_a_text_message(monkeypatch):
+    calls = _stub_feishu(monkeypatch, b'{"code":0,"msg":"success"}')
+
+    assert send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello") == {"code": 0, "msg": "success"}
+    assert calls == [({"msg_type": "text", "content": {"text": "hello"}}, 15)]
+
+
+def test_send_feishu_text_raises_when_feishu_refuses_a_retired_token(monkeypatch):
+    # Feishu answers 200 to a retired webhook token. That used to pass for a delivery.
+    _stub_feishu(monkeypatch, b'{"code":19001,"msg":"param invalid: incoming webhook access token invalid"}')
+
+    with pytest.raises(FeishuWebhookError, match="code=19001"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")
+
+
+def test_send_feishu_text_raises_on_keyword_mismatch(monkeypatch):
+    _stub_feishu(monkeypatch, b'{"code":19024,"msg":"Key Words Not Found"}')
+
+    with pytest.raises(FeishuWebhookError, match="code=19024"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")
+
+
+def test_send_feishu_text_raises_when_the_answer_is_not_json(monkeypatch):
+    _stub_feishu(monkeypatch, b"<html>gateway error</html>")
+
+    with pytest.raises(FeishuWebhookError, match="not JSON"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")
+
+
+def test_send_feishu_text_raises_when_the_answer_has_no_code(monkeypatch):
+    _stub_feishu(monkeypatch, b'{"data":{}}')
+
+    with pytest.raises(FeishuWebhookError, match="code=None"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")
+
+
+def test_send_feishu_text_keeps_raising_on_transport_errors(monkeypatch):
+    def refused(req, timeout=0):
+        raise error.URLError("connection refused")
+
+    monkeypatch.setattr("automation.notifier.request.urlopen", refused)
+    with pytest.raises(RuntimeError, match="connection refused"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")
+
+
+def test_send_feishu_text_keeps_raising_on_http_errors(monkeypatch):
+    def server_error(req, timeout=0):
+        raise error.HTTPError(req.full_url, 502, "Bad Gateway", None, io.BytesIO(b"upstream down"))
+
+    monkeypatch.setattr("automation.notifier.request.urlopen", server_error)
+    with pytest.raises(RuntimeError, match="502 upstream down"):
+        send_feishu_text("https://open.feishu.cn/open-apis/bot/v2/hook/x", "hello")

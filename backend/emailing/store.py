@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 
 _DDL = """
@@ -104,6 +107,35 @@ CREATE TABLE IF NOT EXISTS email_reply_events (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_reply_sequence_id ON email_reply_events(sequence_id);
+CREATE TABLE IF NOT EXISTS email_suppressions (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT 'unsubscribe',
+  source TEXT NOT NULL DEFAULT 'reply_detection',
+  raw_ref TEXT DEFAULT '',
+  sequence_id TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_suppression_email ON email_suppressions(email);
+CREATE TABLE IF NOT EXISTS email_reply_responses (
+  id TEXT PRIMARY KEY,
+  reply_event_id TEXT NOT NULL,
+  sequence_id TEXT NOT NULL DEFAULT '',
+  lead_email TEXT NOT NULL DEFAULT '',
+  intent TEXT NOT NULL DEFAULT '',
+  confidence REAL NOT NULL DEFAULT 0,
+  reason TEXT DEFAULT '',
+  subject TEXT DEFAULT '',
+  body_text TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'drafted',
+  validation_issues TEXT DEFAULT '',
+  provider_message_id TEXT DEFAULT '',
+  error TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reply_response_event ON email_reply_responses(reply_event_id);
+CREATE INDEX IF NOT EXISTS idx_reply_response_status ON email_reply_responses(status, created_at);
 """
 
 
@@ -125,6 +157,16 @@ class EmailStore:
             self._ensure_column(conn, "lead_email_sequences", "template_group", "TEXT DEFAULT ''")
             self._ensure_column(conn, "lead_email_sequences", "template_usage_index", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(conn, "lead_email_sequences", "template_max_send_count", "INTEGER NOT NULL DEFAULT 0")
+            # Thread headers of the INBOUND message. Needed so an auto-reply
+            # can send In-Reply-To/References and stay in the customer's thread.
+            # ("references" is a SQLite reserved word, hence reference_ids.)
+            self._ensure_column(conn, "email_reply_events", "in_reply_to", "TEXT DEFAULT ''")
+            self._ensure_column(conn, "email_reply_events", "reference_ids", "TEXT DEFAULT ''")
+            # The Message-ID of the customer's own inbound message. RFC 5322
+            # wants our reply's In-Reply-To to point at the message we are
+            # answering (theirs), not at our earlier outbound one, and the
+            # References chain must list both.
+            self._ensure_column(conn, "email_reply_events", "inbound_message_id", "TEXT DEFAULT ''")
 
     def _ensure_column(self, conn: sqlite3.Connection, table_name: str, column_name: str, definition: str) -> None:
         columns = {
@@ -414,6 +456,125 @@ class EmailStore:
             rows = conn.execute(
                 "SELECT * FROM email_reply_events WHERE sequence_id = ? ORDER BY received_at DESC",
                 (sequence_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_reply_response(self, payload: dict[str, Any]) -> None:
+        cols = list(payload.keys())
+        with self._connect() as conn:
+            conn.execute(
+                f"INSERT INTO email_reply_responses ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+                [payload[c] for c in cols],
+            )
+
+    def update_reply_response(
+        self,
+        response_id: str,
+        *,
+        status: str,
+        updated_at: str,
+        provider_message_id: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        fields = ["status = ?", "updated_at = ?"]
+        values: list[Any] = [status, updated_at]
+        if provider_message_id is not None:
+            fields.append("provider_message_id = ?")
+            values.append(provider_message_id)
+        if error is not None:
+            fields.append("error = ?")
+            values.append(error)
+        values.append(response_id)
+        with self._connect() as conn:
+            conn.execute(
+                f"UPDATE email_reply_responses SET {', '.join(fields)} WHERE id = ?",
+                values,
+            )
+
+    def get_reply_response(self, response_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM email_reply_responses WHERE id = ?",
+                (response_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def find_reply_response_for_event(self, reply_event_id: str) -> dict[str, Any] | None:
+        """Return the response already recorded for an inbound reply, if any.
+
+        This is the idempotency key for auto-reply: one inbound reply must
+        never produce two outbound replies.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM email_reply_responses WHERE reply_event_id = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                (reply_event_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def list_reply_responses(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        query = "SELECT * FROM email_reply_responses"
+        params: list[Any] = []
+        if status:
+            query += " WHERE status = ?"
+            params.append(status)
+        query += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def count_reply_responses_since(self, status: str, *, since_iso: str) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM email_reply_responses WHERE status = ? AND created_at >= ?",
+                (status, since_iso),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def add_suppression(
+        self,
+        email: str,
+        *,
+        reason: str = "unsubscribe",
+        source: str = "reply_detection",
+        raw_ref: str = "",
+        sequence_id: str = "",
+        created_at: str = "",
+    ) -> bool:
+        """记录抑制名单（幂等）。返回 True 表示新写入。"""
+        key = str(email or "").strip().lower()
+        if not key:
+            return False
+        current = created_at or datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM email_suppressions WHERE email = ?", (key,)
+            ).fetchone()
+            if existing is not None:
+                return False
+            conn.execute(
+                "INSERT INTO email_suppressions (id, email, reason, source, raw_ref, sequence_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (str(uuid.uuid4()), key, reason, source, raw_ref, sequence_id, current),
+            )
+        return True
+
+    def is_suppressed(self, email: str) -> bool:
+        key = str(email or "").strip().lower()
+        if not key:
+            return False
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM email_suppressions WHERE email = ? LIMIT 1", (key,)
+            ).fetchone()
+        return row is not None
+
+    def list_suppressions(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM email_suppressions ORDER BY created_at DESC"
             ).fetchall()
         return [dict(row) for row in rows]
 

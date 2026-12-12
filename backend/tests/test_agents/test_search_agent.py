@@ -9,6 +9,7 @@ from agents.search_agent import (
     _build_maps_snippet,
     _is_china_region,
     _maps_search_keyword,
+    _resolve_geo_params,
     _result_identity_key,
     search_node,
 )
@@ -222,3 +223,57 @@ class TestIsChinaRegion:
 
     def test_non_china(self):
         assert _is_china_region(["Germany", "Poland"]) is False
+
+
+# --- region resolution ------------------------------------------------------
+#
+# The hunt API accepts free-form region strings; in practice ISO-2 codes
+# ("US", "CA", "DE") reach the agent. The lookup table is keyed by full names,
+# so those misses produced Serper 400s (no geo params sent). These tests pin
+# the accepted input shapes.
+
+def test_resolve_geo_params_accepts_iso_country_codes():
+    from agents.search_agent import _resolve_geo_params
+
+    assert _resolve_geo_params(["US"]) == {"gl": "us", "hl": "en"}
+    assert _resolve_geo_params(["CA"]) == {"gl": "ca", "hl": "en"}
+    assert _resolve_geo_params(["DE"]) == {"gl": "de", "hl": "de"}
+    assert _resolve_geo_params(["NL"]) == {"gl": "nl", "hl": "nl"}
+    assert _resolve_geo_params(["MX"]) == {"gl": "mx", "hl": "es"}
+
+
+def test_resolve_geo_params_accepts_full_names_and_ignores_case():
+    from agents.search_agent import _resolve_geo_params
+
+    assert _resolve_geo_params(["United States"]) == {"gl": "us", "hl": "en"}
+    assert _resolve_geo_params(["germany"]) == {"gl": "de", "hl": "de"}
+    assert _resolve_geo_params(["  Germany  "]) == {"gl": "de", "hl": "de"}
+
+
+def test_resolve_geo_params_normalizes_underscore_and_hyphen():
+    from agents.search_agent import _resolve_geo_params
+
+    assert _resolve_geo_params(["north_america"]) == {"gl": "us", "hl": "en"}
+    assert _resolve_geo_params(["north-america"]) == {"gl": "us", "hl": "en"}
+
+
+def test_resolve_geo_params_prefers_first_matching_region():
+    from agents.search_agent import _resolve_geo_params
+
+    # The first region that resolves wins; unresolved ones are skipped.
+    assert _resolve_geo_params(["Nowhere Land", "CA", "DE"]) == {"gl": "ca", "hl": "en"}
+
+
+def test_resolve_geo_params_returns_empty_for_unknown_region():
+    from agents.search_agent import _resolve_geo_params
+
+    assert _resolve_geo_params(["Atlantis"]) == {}
+    assert _resolve_geo_params([]) == {}
+
+
+def test_iso_index_covers_every_country_entry():
+    """The ISO index is derived from the table, so no code can be missing."""
+    from agents.search_agent import _ISO_GEO, _REGION_GEO
+
+    codes = {params.get("gl", "") for params in _REGION_GEO.values()}
+    assert codes <= set(_ISO_GEO)

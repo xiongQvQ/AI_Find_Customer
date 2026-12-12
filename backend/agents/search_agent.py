@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from typing import Any
 
 from config.settings import get_settings
@@ -143,12 +144,55 @@ _REGION_GEO: dict[str, dict[str, str]] = {
 }
 
 
+def _build_iso_geo_index() -> dict[str, dict[str, str]]:
+    """Reverse index from ISO-2 country codes to region params.
+
+    The table above is keyed by full English names ("usa", "germany"), but the
+    hunt API accepts whatever the caller sends -- in practice ISO-2 codes
+    ("US", "CA", "DE"), which produced Serper 400s because the lookup missed
+    and no geo params were sent. Every entry carries its ISO-2 code in "gl",
+    so the index is derived from the table itself instead of being maintained
+    by hand: no second list to forget to update.
+    """
+    index: dict[str, dict[str, str]] = {}
+    for params in _REGION_GEO.values():
+        code = params.get("gl", "").strip().lower()
+        # First writer wins: country entries are declared before the
+        # composite regions ("europe", "north america"), so "de" resolves to
+        # Germany rather than to the European composite.
+        if code and code not in index:
+            index[code] = params
+    return index
+
+
+_ISO_GEO = _build_iso_geo_index()
+
+
+def _normalize_region_key(region: str) -> str:
+    """Normalize a region token for table lookup.
+
+    Underscores and hyphens become spaces ("north_america" -> "north america"),
+    because the table is keyed with spaces.
+    """
+    key = region.strip().lower().replace("_", " ").replace("-", " ")
+    return " ".join(key.split())
+
+
 def _resolve_geo_params(target_regions: list[str]) -> dict[str, str]:
-    """Convert target_regions list to Serper gl/hl params using first match."""
+    """Convert target_regions list to Serper gl/hl params using first match.
+
+    Accepts full names ("United States"), ISO-2 codes ("US") and the
+    underscore/hyphen variants of composite regions.
+    """
     for region in target_regions:
-        key = region.strip().lower()
+        key = _normalize_region_key(region)
+        if not key:
+            continue
         if key in _REGION_GEO:
             return _REGION_GEO[key]
+        if key in _ISO_GEO:
+            return _ISO_GEO[key]
+        logger.warning("Unrecognized region %r -- searching globally", region)
     return {}
 
 
@@ -255,6 +299,297 @@ async def _maps_search_keyword(
                 "error": str(e),
             }
 
+async def _tavily_search_keyword(
+    keyword: str,
+    tavily_tool,
+    semaphore: asyncio.Semaphore,
+    *,
+    gl: str = "",
+    hl: str = "",
+) -> dict:
+    """Tavily web search for one keyword, normalized to the maps result shape."""
+    async with semaphore:
+        try:
+            raw = await tavily_tool.search(keyword, num=10, gl=gl, hl=hl)
+            results = []
+            for item in raw:
+                link = str(item.get("link") or item.get("url") or "").strip()
+                results.append({
+                    "title": item.get("title", "") or "",
+                    "link": link,
+                    "url": link,
+                    "snippet": item.get("snippet", "") or item.get("content", "") or "",
+                    "source": "tavily_web",
+                })
+            logger.info("[TavilyWeb] query=%r → %d results", keyword, len(results))
+            return {
+                "keyword": keyword,
+                "results": results,
+                "result_count": len(results),
+                "source": "tavily_web",
+                "error": None,
+            }
+        except Exception as e:
+            logger.warning("[TavilyWeb] FAILED query=%r: %s", keyword, e)
+            return {
+                "keyword": keyword,
+                "results": [],
+                "result_count": 0,
+                "source": "tavily_web",
+                "error": str(e),
+            }
+
+
+async def _web_channel_search(
+    keyword: str,
+    tool,
+    source: str,
+    semaphore: asyncio.Semaphore,
+    gl: str = "",
+    hl: str = "",
+) -> dict:
+    """Generic web-search channel: normalized to {title, link, snippet, position}."""
+    async with semaphore:
+        try:
+            results = await tool.search(keyword, num=10, gl=gl, hl=hl)
+            results = [
+                {
+                    "title": r.get("title", ""),
+                    "link": r.get("link") or r.get("url", ""),
+                    "snippet": r.get("snippet", ""),
+                    "source": source,
+                }
+                for r in results
+            ]
+            logger.info("[%s] query=%r -> %d results", source, keyword, len(results))
+            return {
+                "keyword": keyword,
+                "results": results,
+                "result_count": len(results),
+                "source": source,
+                "error": None,
+            }
+        except Exception as e:
+            logger.warning("[%s] FAILED query=%r: %s", source, keyword, e)
+            return {
+                "keyword": keyword,
+                "results": [],
+                "result_count": 0,
+                "source": source,
+                "error": str(e),
+            }
+
+
+# ── free discovery channel (customs / B2B dirs / exhibitors / yellow pages) ──
+
+async def _free_discovery_search_keyword(
+    keyword: str,
+    tool,
+    semaphore: asyncio.Semaphore,
+    *,
+    country: str = "",
+    settings=None,
+) -> dict:
+    """Run the free-source discovery stack for one keyword.
+
+    Returns rows in the standard search-result shape ({title, link, snippet,
+    position}) so the downstream lead-extraction / ICP-scoring / CRM path is
+    unchanged. The link is the company's own website when one was found.
+    """
+    async with semaphore:
+        try:
+            from tools.free_discovery import cities_for_country
+
+            cities = cities_for_country(country)
+            results = await tool.discover(
+                keyword,
+                country=country,
+                cities=cities,
+                limit=int(getattr(settings, "free_discovery_limit", 25) or 25),
+            )
+            logger.info(
+                "[FreeDiscovery] query=%r country=%s -> %d candidates",
+                keyword, country or "(any)", len(results),
+            )
+            return {
+                "keyword": keyword,
+                "results": results,
+                "result_count": len(results),
+                "source": "free_discovery",
+                "error": None,
+            }
+        except Exception as e:
+            logger.warning("[FreeDiscovery] FAILED query=%r: %s", keyword, e)
+            return {
+                "keyword": keyword,
+                "results": [],
+                "result_count": 0,
+                "source": "free_discovery",
+                "error": str(e),
+            }
+
+
+# ── treg people channel (decision-maker direct harvest) ──────────────────────
+
+def _treg_enabled(settings) -> bool:
+    """True when a real (string, non-empty) TREG_API_KEY is configured.
+
+    The isinstance check matters: unit tests patch get_settings with MagicMock,
+    whose attributes are always truthy — a MagicMock key must NOT fire paid calls.
+    """
+    return isinstance(getattr(settings, "treg_api_key", ""), str) and bool(settings.treg_api_key)
+
+
+def _domain_of(person: dict) -> str:
+    domain = str(person.get("company_domain") or "").strip().lower()
+    if domain:
+        return domain.split("/")[0]
+    email = str(person.get("email") or "")
+    return email.split("@")[1].lower() if "@" in email else ""
+
+
+def _lead_domains_and_emails(leads: list[dict]) -> tuple[set[str], set[str]]:
+    domains: set[str] = set()
+    emails: set[str] = set()
+    for lead in leads:
+        site = str(lead.get("website") or lead.get("website_url") or "").lower()
+        if "://" in site:
+            site = site.split("://", 1)[1]
+        site = site.split("/")[0].removeprefix("www.")
+        if site:
+            domains.add(site)
+        for e in lead.get("emails", []) or []:
+            emails.add(str(e).lower())
+        for dm in lead.get("decision_makers", []) or []:
+            if isinstance(dm, dict) and dm.get("email"):
+                emails.add(str(dm["email"]).lower())
+    return domains, emails
+
+
+def _person_to_lead(
+    person: dict,
+    *,
+    keyword: str,
+    served_by: str,
+    country: str,
+) -> dict | None:
+    """Map a normalized treg person row onto the pipeline lead contract."""
+    name = person.get("name") or ""
+    email = person.get("email") or ""
+    if not name and not email:
+        return None
+    domain = _domain_of(person)
+    company = person.get("company") or (domain.split(".")[0].capitalize() if domain else "")
+    linkedin = person.get("linkedin") or ""
+    website = f"https://{domain}" if domain else ""
+    source_url = linkedin or website
+    lead = {
+        "company_name": company or name,
+        "website": website,
+        "industry": "",
+        "description": (
+            f"Decision maker found via treg people search ({served_by}) for keyword {keyword!r}."
+        ),
+        "contact_person": name,
+        "country_code": (person.get("country") or country or "").upper()[:2],
+        "address": person.get("location") or "",
+        "emails": [email] if email else [],
+        "phone_numbers": [],
+        "social_media": {"linkedin": linkedin} if linkedin else {},
+        "match_score": 0.5,  # unknown ICP fit — the evaluate node re-scores against the hunt profile
+        "fit_score": 0.0,
+        "contactability_score": 0.7 if email else 0.3,
+        "priority_tier": "high" if email else "medium",
+        "decision_makers": [{
+            "name": name,
+            "title": person.get("title") or "",
+            "email": email,
+            "linkedin": linkedin,
+            "source_url": source_url,
+        }],
+        "customs_data": "",
+        "evidence": [{
+            "claim": (
+                f"{person.get('title') or 'Contact'} at {company or domain}"
+                f" — via treg people search ({served_by or 'treg'})"
+            ),
+            "source_url": source_url,
+        }],
+        "source_channel": "treg_people",
+        "source_keyword": keyword,
+    }
+    if person.get("_email_status"):
+        lead["decision_makers"][0]["email_status"] = person["_email_status"]
+    return lead
+
+
+async def _treg_people_search_keyword(
+    keyword: str,
+    people_tool,
+    semaphore: asyncio.Semaphore,
+    *,
+    country: str = "",
+) -> dict:
+    """treg people search for one keyword; verifies found emails (treg routed
+    verify) and drops hard-invalid addresses before the rows become leads."""
+    async with semaphore:
+        try:
+            out = await people_tool.search(q=keyword, country=country)
+        except Exception as e:
+            logger.warning("[TregPeople] FAILED query=%r: %s", keyword, e)
+            return {
+                "keyword": keyword,
+                "source": "treg_people",
+                "people": [],
+                "result_count": 0,
+                "error": str(e),
+            }
+
+        people = out.get("people", [])
+        # Verify emails so only deliverable ones enter the leads (non-strict:
+        # catch-all/unknown kept, invalid dropped).
+        emails = [p.get("email") for p in people if p.get("email")]
+        statuses: dict[str, str] = {}
+        if emails:
+            try:
+                from tools.email_verifier import EmailVerifierTool
+
+                verifier = EmailVerifierTool()
+                verified = await verifier.verify_batch(emails)
+                statuses = {
+                    r["email"]: str(r.get("verification_status") or ("deliverable" if r.get("is_deliverable") else "invalid"))
+                    for r in verified
+                }
+            except Exception as e:
+                logger.warning("[TregPeople] email verification unavailable: %s", e)
+
+        kept = []
+        for p in people:
+            if not p.get("email"):
+                kept.append(p)  # no email — still a contact signal
+                continue
+            status = statuses.get(p["email"])
+            if status is None:
+                kept.append(p)
+            elif status != "invalid":
+                p["_email_status"] = status
+                kept.append(p)
+            else:
+                logger.debug("[TregPeople] dropped invalid email for %s (%s)", p.get("name"), p["email"])
+
+        logger.info(
+            "[TregPeople] query=%r -> %d people (%d after email check, served by %s)",
+            keyword, len(people), len(kept), out.get("served_by") or "?",
+        )
+        return {
+            "keyword": keyword,
+            "source": "treg_people",
+            "people": kept,
+            "served_by": out.get("served_by") or "",
+            "result_count": len(kept),
+            "error": None,
+        }
+
 
 async def search_node(state: HuntState) -> dict:
     """LangGraph node: Google Maps-only search for all round keywords."""
@@ -279,16 +614,185 @@ async def search_node(state: HuntState) -> dict:
     semaphore = asyncio.Semaphore(settings.search_concurrency)
     maps_tool = GoogleMapsSearchTool(settings)
 
-    search_tasks = [
-        _maps_search_keyword(kw, maps_tool, semaphore, gl=gl, hl=hl)
-        for kw in keywords
-    ]
+    # ── WORKBUDDY PATCH (multi-channel search v2) ───────────────────
+    # 通道由环境变量 SEARCH_CHANNELS 控制（start_backend.sh 导出），默认全开：
+    #   brave | exa | firecrawl | tavily | maps | youcom | treg | free
+    # key 为空的通道自动跳过；exa/firecrawl 支持逗号分隔多账号 key 轮询。
+    # treg = routed web search（treg.web.search，20+ 供应商自动降级）。
+    #
+    # treg_people 已停用（2026-11-29）：它只调 treg.people.search
+    # （$0.007/次，占 treg 账单 62%），产出的记录没有邮箱/网站，无法进 CRM。
+    # 邮箱验证走 treg.people.email.verify（由 lead_extract_agent 调用），
+    # 与本通道无关，不受影响。
+    channels = [c.strip().lower() for c in os.environ.get(
+        "SEARCH_CHANNELS", "brave,exa,firecrawl,tavily,maps,youcom,treg,free").split(",") if c.strip()]
+    if not channels:
+        channels = ["tavily", "maps"]
+
+    search_tasks = []
+
+    def _add_web_channel(source: str, tool) -> None:
+        search_tasks.extend(
+            _web_channel_search(kw, tool, source, semaphore, gl=gl, hl=hl)
+            for kw in keywords
+        )
+
+    if "brave" in channels:
+        if settings.brave_api_key:
+            try:
+                from tools.brave_search import BraveSearchTool
+                _add_web_channel("brave_web", BraveSearchTool(settings=settings))
+            except Exception as e:
+                logger.warning("[SearchAgent] Brave unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'brave' skipped - BRAVE_API_KEY empty")
+
+    if "exa" in channels:
+        if settings.exa_api_key:
+            try:
+                from tools.exa_search import ExaSearchTool
+                _add_web_channel("exa_web", ExaSearchTool(settings))
+            except Exception as e:
+                logger.warning("[SearchAgent] Exa unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'exa' skipped - EXA_API_KEY empty")
+
+    if "firecrawl" in channels:
+        if settings.firecrawl_api_key:
+            try:
+                from tools.firecrawl_search import FirecrawlSearchTool
+                _add_web_channel("firecrawl_web", FirecrawlSearchTool(settings))
+            except Exception as e:
+                logger.warning("[SearchAgent] Firecrawl unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'firecrawl' skipped - FIRECRAWL_API_KEY empty")
+
+    if "youcom" in channels:
+        if settings.youcom_api_key:
+            try:
+                from tools.youcom_search import YouComSearchTool
+                _add_web_channel("youcom_web", YouComSearchTool(settings))
+            except Exception as e:
+                logger.warning("[SearchAgent] You.com unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'youcom' skipped - YOUCOM_API_KEY empty")
+
+    if "tavily" in channels:
+        if settings.tavily_api_key:
+            try:
+                from tools.tavily_search import TavilySearchTool
+                _add_web_channel("tavily_web", TavilySearchTool(settings))
+            except Exception as e:
+                logger.warning("[SearchAgent] Tavily unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'tavily' skipped - TAVILY_API_KEY empty")
+
+    if "maps" in channels:
+        if settings.serper_api_key:
+            search_tasks.extend(
+                _maps_search_keyword(kw, maps_tool, semaphore, gl=gl, hl=hl)
+                for kw in keywords
+            )
+        else:
+            logger.info("[SearchAgent] channel 'maps' skipped - SERPER_API_KEY empty")
+
+    # Every treg-backed channel (web search, people search, the
+    # free-discovery probes) spends from ONE hunt-wide budget. People
+    # search alone is ~$0.007 a call, so without a shared ceiling a
+    # single hunt could drain the account balance.
+    treg_budget = None
+    if _treg_enabled(settings):
+        try:
+            from tools.free_discovery import get_hunt_budget
+
+            hunt_id = state.get("hunt_id", "") or ""
+            treg_budget = get_hunt_budget(
+                hunt_id,
+                limit_usd=float(getattr(settings, "free_discovery_max_cost_per_hunt", 0.05)),
+                email_limit_usd=float(getattr(settings, "free_discovery_email_max_cost", 0.03)),
+            )
+            logger.info(
+                "[SearchAgent] treg budget: hunt=%s remaining=$%.4f (email pool $%.4f)",
+                hunt_id[:8] or "(no-id)",
+                treg_budget.remaining(),
+                treg_budget.remaining("email"),
+            )
+        except Exception as e:
+            logger.warning("[SearchAgent] treg budget unavailable: %s", e)
+
+    if "treg" in channels:
+        if _treg_enabled(settings):
+            try:
+                from tools.treg_web_search import TregWebSearchTool
+                _add_web_channel("treg_web", TregWebSearchTool(settings, budget=treg_budget))
+            except Exception as e:
+                logger.warning("[SearchAgent] Treg web unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'treg' skipped - TREG_API_KEY empty")
+
+    if "treg_people" in channels:
+        if _treg_enabled(settings):
+            try:
+                from tools.treg_people_search import TregPeopleSearchTool
+                people_tool = TregPeopleSearchTool(settings, budget=treg_budget)
+                country = gl.upper()[:2] if gl else ""
+                search_tasks.extend(
+                    _treg_people_search_keyword(kw, people_tool, semaphore, country=country)
+                    for kw in keywords
+                )
+            except Exception as e:
+                logger.warning("[SearchAgent] Treg people unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'treg_people' skipped - TREG_API_KEY empty")
+
+    # free_discovery — free public sources (customs/trade records, B2B
+    # directories, exhibitor rosters, yellow pages, DDG search/maps).
+    # Costs $0.000000–$0.000250 per call and never falls back to a paid
+    # provider or to BetterContact (BC). One shared budget across all
+    # keywords AND all rounds of the hunt, so a single hunt can never
+    # overspend — the balance is only $0.34 and a 10-round hunt with a
+    # per-round budget would blow straight through it.
+    if "free" in channels:
+        if _treg_enabled(settings) and getattr(settings, "free_discovery_enabled", False):
+            try:
+                from tools.free_discovery import get_hunt_budget, FreeDiscoveryTool
+
+                hunt_id = state.get("hunt_id", "") or ""
+                # Same ledger as the other treg channels — one ceiling for
+                # the whole hunt, whichever channel spends it.
+                free_budget = treg_budget or get_hunt_budget(
+                    hunt_id,
+                    limit_usd=float(getattr(settings, "free_discovery_max_cost_per_hunt", 0.05)),
+                    email_limit_usd=float(getattr(settings, "free_discovery_email_max_cost", 0.03)),
+                )
+                logger.info(
+                    "[SearchAgent] free discovery budget: hunt=%s remaining=$%.4f "
+                    "(email pool $%.4f)",
+                    hunt_id[:8] or "(no-id)",
+                    free_budget.remaining(),
+                    free_budget.remaining("email"),
+                )
+                free_tool = FreeDiscoveryTool(settings, budget=free_budget)
+                free_country = gl.upper()[:2] if gl else ""
+                for kw in keywords:
+                    search_tasks.append(
+                        _free_discovery_search_keyword(
+                            kw, free_tool, semaphore,
+                            country=free_country, settings=settings,
+                        )
+                    )
+            except Exception as e:
+                logger.warning("[SearchAgent] free discovery unavailable: %s", e)
+        else:
+            logger.info("[SearchAgent] channel 'free' skipped - TREG_API_KEY empty or disabled")
+
     logger.info(
-        "[SearchAgent] Tool routing: regions=%s → %s",
+        "[SearchAgent] Tool routing: regions=%s -> channels=%s",
         target_regions,
-        ["google_maps(serper)"],
+        channels,
     )
-    logger.info("[SearchAgent] Launching %d maps tasks (concurrency=%d)", len(search_tasks), settings.search_concurrency)
+    logger.info("[SearchAgent] Launching %d search tasks (concurrency=%d)", len(search_tasks), settings.search_concurrency)
+    # ── END WORKBUDDY PATCH ─────────────────────────────────────────
 
     raw_results = []
     for future in asyncio.as_completed(search_tasks):
@@ -296,6 +800,33 @@ async def search_node(state: HuntState) -> dict:
             raw_results.append(await future)
         except Exception as e:
             logger.error("[SearchAgent] Task failed: %s", e)
+
+    # ── treg web fallback: keywords where every local web channel came up dry ──
+    # Zero extra spend while the usual channels are healthy; rescues a round
+    # when tavily/brave/exa/... are quota-dead or unkeyed.
+    if _treg_enabled(settings) and settings.treg_web_search_fallback:
+        kw_totals: dict[str, int] = {}
+        for r in raw_results:
+            if "results" in r:  # web-shaped channel dicts only
+                kw_totals[r["keyword"]] = kw_totals.get(r["keyword"], 0) + int(r.get("result_count") or 0)
+        empty_keywords = [kw for kw in keywords if kw_totals.get(kw, 0) == 0][:10]  # cap spend/round
+        if empty_keywords:
+            logger.info("[SearchAgent] treg web fallback for %d empty keywords: %s", len(empty_keywords), empty_keywords)
+            try:
+                from tools.treg_web_search import TregWebSearchTool
+
+                treg_web = TregWebSearchTool(settings)
+                fallback_tasks = [
+                    _web_channel_search(kw, treg_web, "treg_web_fallback", semaphore, gl=gl, hl=hl)
+                    for kw in empty_keywords
+                ]
+                for future in asyncio.as_completed(fallback_tasks):
+                    try:
+                        raw_results.append(await future)
+                    except Exception as e:
+                        logger.error("[SearchAgent] treg fallback task failed: %s", e)
+            except Exception as e:
+                logger.warning("[SearchAgent] treg web fallback unavailable: %s", e)
 
     all_results = state.get("search_results", [])
     keyword_stats: dict[str, Any] = dict(state.get("keyword_search_stats", {}))
@@ -310,10 +841,72 @@ async def search_node(state: HuntState) -> dict:
                 seen_keys.add(key)
 
     initial_new_results = []
+    existing_leads = list(state.get("leads", []))
+    lead_domains, lead_emails = _lead_domains_and_emails(existing_leads)
+    country_hint = gl.upper()[:2] if gl else ""
+    new_people_leads = 0
+
+    def _find_lead_by_domain(domain: str) -> dict | None:
+        for l in existing_leads:
+            site = str(l.get("website") or l.get("website_url") or "").lower()
+            if "://" in site:
+                site = site.split("://", 1)[1]
+            if site.split("/")[0].removeprefix("www.") == domain:
+                return l
+        return None
+
     for r in raw_results:
         base_kw = r["keyword"]
         if base_kw not in keyword_stats:
             keyword_stats[base_kw] = {"result_count": 0, "leads_found": 0}
+
+        if "people" in r:  # treg people channel — decision makers become/merge into leads
+            for person in r.get("people", []):
+                lead = _person_to_lead(
+                    person, keyword=base_kw, served_by=r.get("served_by", ""), country=country_hint
+                )
+                if not lead:
+                    continue
+                domain = _domain_of(person)
+                email = str(person.get("email") or "").lower()
+                dm = lead["decision_makers"][0]
+
+                existing = _find_lead_by_domain(domain) if domain else None
+                if existing is not None:
+                    # Same company already a lead — merge the decision maker in.
+                    existing_dms = existing.setdefault("decision_makers", [])
+                    already = any(
+                        isinstance(d, dict) and (
+                            (email and str(d.get("email", "")).lower() == email)
+                            or (not email and str(d.get("name", "")).lower() == str(dm["name"]).lower())
+                        )
+                        for d in existing_dms
+                    )
+                    if not already:
+                        existing_dms.append(dm)
+                        if email:
+                            emails_list = existing.setdefault("emails", [])
+                            if email not in [str(e).lower() for e in emails_list]:
+                                emails_list.append(email)
+                            existing["contactability_score"] = max(
+                                float(existing.get("contactability_score") or 0), 0.7
+                            )
+                            existing["priority_tier"] = "high"
+                    keyword_stats[base_kw]["leads_found"] = keyword_stats[base_kw].get("leads_found", 0) + 1
+                    continue
+
+                if domain and domain in lead_domains:
+                    continue
+                if email and email in lead_emails:
+                    continue
+                if domain:
+                    lead_domains.add(domain)
+                if email:
+                    lead_emails.add(email)
+                existing_leads.append(lead)
+                new_people_leads += 1
+                keyword_stats[base_kw]["leads_found"] = keyword_stats[base_kw].get("leads_found", 0) + 1
+            continue
 
         for item in r["results"]:
             item["source_keyword"] = base_kw
@@ -341,9 +934,11 @@ async def search_node(state: HuntState) -> dict:
         logger.warning("[SearchAgent] Error closing tools: %s", e)
 
     logger.info(
-        "[SearchAgent] Completed — %d new results (total: %d)",
+        "[SearchAgent] Completed — %d new results, %d people-leads (total results: %d, total leads: %d)",
         len(initial_new_results),
+        new_people_leads,
         len(all_results) + len(initial_new_results),
+        len(existing_leads),
     )
 
     return {
@@ -351,5 +946,6 @@ async def search_node(state: HuntState) -> dict:
         "seen_urls": list(seen_keys),
         "matched_platforms": [],
         "keyword_search_stats": keyword_stats,
+        "leads": existing_leads,
         "current_stage": "search",
     }

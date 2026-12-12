@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Optional
 
 import httpx
+
+_brave_rate_lock = asyncio.Lock()      # WORKBUDDY PATCH: free tier 1 qps
+_brave_last_call = [0.0]
+
 
 class BraveSearchTool:
     """Search the web via Brave Search API and return structured results.
@@ -49,6 +55,13 @@ class BraveSearchTool:
             List of result dicts with keys: title, link, snippet, position.
         """
         client = await self._get_client()
+
+        # WORKBUDDY PATCH: 串行化并保持 >=1.05s 间隔，避免 429 Too Many Requests
+        async with _brave_rate_lock:
+            wait = 1.05 - (time.monotonic() - _brave_last_call[0])
+            if wait > 0:
+                await asyncio.sleep(wait)
+            _brave_last_call[0] = time.monotonic()
 
         params: dict = {"q": query, "count": min(num, 20)}
         if gl:

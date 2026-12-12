@@ -588,11 +588,22 @@ async def _quick_gate_candidate(search_result: dict, llm: LLMTool, insight: dict
         customer_role_guess = str(parsed.get("customer_role_guess", "")).lower().strip()
         if bool(parsed.get("suspected_competitor", False)):
             passed = False
-        if competitor_risk == "high" and customer_role_guess not in {"distributor", "importer", "wholesaler", "oem", "integrator", "end_user"}:
+        # WORKBUDDY PATCH: retailer 加入安全名单（用户 ICP 包含 Amazon/电商卖家）；
+        # unknown 按 prompt 的 high-recall 原则保留，交给后续 evaluate 深评过滤
+        if competitor_risk == "high" and customer_role_guess not in {"distributor", "importer", "wholesaler", "oem", "integrator", "end_user", "retailer", "unknown"}:
             passed = False
         if entity_type and entity_type not in {"company", "unknown"}:
             passed = False
 
+        if not passed:
+            # WORKBUDDY PATCH: 否决理由落日志（此前 31/32 被毙但无处可查原因）
+            logger.info(
+                "[LeadExtract][QuickGate] REJECT %r (%s): role=%s competitor_risk=%s reason=%s",
+                str(search_result.get("title", ""))[:60],
+                str(search_result.get("link", ""))[:80],
+                customer_role_guess, competitor_risk,
+                str(parsed.get("reason", ""))[:120],
+            )
         return passed, {
             "pass_gate": passed,
             "reason": str(parsed.get("reason", "")) or "No reason provided",
@@ -605,6 +616,30 @@ async def _quick_gate_candidate(search_result: dict, llm: LLMTool, insight: dict
     except Exception as e:
         logger.debug("[LeadExtract][QuickGate] fallback due to error: %s", e)
         return _quick_gate_fallback(search_result, insight)
+
+
+_JUNK_DOMAIN_MARKERS = (
+    # 市场平台品类页（不是公司实体，QuickGate 必毙，纯浪费名额）
+    "amazon.", "ebay.", "walmart.", "etsy.", "wayfair.", "dhgate.",
+    "alibaba.", "aliexpress.", "temu.", "wish.com", "homedepot.",
+    # 目录/评论/百科/社区
+    "wikipedia.", "yelp.", "trustpilot.", "reddit.", "quora.",
+    "pinterest.", "tripadvisor.", "bestproducts", "top10", "review",
+    # 社媒主页（非独立站）
+    "facebook.com", "instagram.com", "tiktok.com", "youtube.",
+    "linkedin.com/pulse",
+)
+
+
+def _is_junk_domain(url: str) -> bool:
+    """WORKBUDDY PATCH v4: 市场平台/百科/政府页域名识别，裁剪时降权。"""
+    u = (url or "").lower()
+    if not u:
+        return False
+    host = u.split("/")[2] if "://" in u else u.split("/")[0]
+    if host.endswith(".gov") or ".gov." in host or host.endswith(".gov.au"):
+        return True
+    return any(m in u for m in _JUNK_DOMAIN_MARKERS)
 
 
 def _normalized_domain(url: str) -> str:
@@ -1177,6 +1212,51 @@ async def _verify_lead_emails(lead: dict, verifier: EmailVerifierTool) -> dict:
     return lead
 
 
+# ── Contactability helper (module-level for testability) ─────────────────
+
+def _lead_is_contactable(lead: dict) -> bool:
+    """Can this lead actually be contacted?
+
+    A row is only usable if it carries at least one way to reach the
+    company: an email, a website, or a phone number. People-search rows
+    often have a company name and a contact person but nothing else —
+    those must not be allowed to satisfy a lead-count target.
+    """
+    if not isinstance(lead, dict):
+        return False
+    if lead.get("emails"):
+        return True
+    if lead.get("website"):
+        return True
+    if lead.get("phone_numbers"):
+        return True
+    for dm in lead.get("decision_makers") or []:
+        if isinstance(dm, dict) and (dm.get("email") or dm.get("linkedin")):
+            return True
+    return False
+
+
+def _hunt_budget(settings, hunt_id: str):
+    """Return the shared hunt-wide USD ceiling, or None if unavailable.
+
+    Uses the same ledger as the search channels so every treg-backed call
+    in a hunt — search, people search, free discovery and email
+    verification — spends from one ceiling.
+    """
+    if not hunt_id:
+        return None
+    try:
+        from tools.free_discovery import get_hunt_budget
+
+        return get_hunt_budget(
+            hunt_id,
+            limit_usd=float(getattr(settings, "free_discovery_max_cost_per_hunt", 0.05)),
+            email_limit_usd=float(getattr(settings, "free_discovery_email_max_cost", 0.03)),
+        )
+    except Exception:
+        return None
+
+
 # ── Main node ────────────────────────────────────────────────────────────
 
 async def lead_extract_node(state: HuntState) -> dict:
@@ -1205,10 +1285,16 @@ async def lead_extract_node(state: HuntState) -> dict:
     insight = insight if isinstance(insight, dict) else {}
     keyword_stats = dict(state.get("keyword_search_stats", {}))
 
-    if target_lead_count and len(existing_leads) >= target_lead_count:
+    # A lead only counts toward the target if it is actually contactable.
+    # Decision-maker rows from people search often carry a name but no
+    # email, no website and no phone — they are leads in name only, and
+    # letting them satisfy the target would skip extraction of the
+    # company records that DO have contact details.
+    contactable_leads = [l for l in existing_leads if _lead_is_contactable(l)]
+    if target_lead_count and len(contactable_leads) >= target_lead_count:
         logger.info(
             "[LeadExtractAgent] Skipping extraction because existing leads already satisfy target (%d/%d)",
-            len(existing_leads),
+            len(contactable_leads),
             target_lead_count,
         )
         return {"current_stage": "lead_extract"}
@@ -1254,13 +1340,21 @@ async def lead_extract_node(state: HuntState) -> dict:
         settings.scrape_concurrency,
     )
     if len(processable) > candidate_budget:
+        # WORKBUDDY PATCH v4: 垃圾域名（市场品类页/百科/政府PDF）降权到队尾，
+        # 真公司网站优先占用候选名额——此前 32 个名额大半被 amazon/eBay 品类页吃掉
+        clean = [r for r in processable if not _is_junk_domain(r.get("link", ""))]
+        junk = [r for r in processable if _is_junk_domain(r.get("link", ""))]
+        logger.info(
+            "[LeadExtractAgent] Junk-domain demotion: %d clean / %d junk of %d",
+            len(clean), len(junk), len(processable),
+        )
         logger.info(
             "[LeadExtractAgent] Trimming candidates from %d to %d based on target_lead_count=%s",
             len(processable),
             candidate_budget,
             state.get("target_lead_count", 0),
         )
-        processable = processable[:candidate_budget]
+        processable = (clean + junk)[:candidate_budget]
 
     semaphore = asyncio.Semaphore(settings.scrape_concurrency)
     jina = JinaReaderTool()
@@ -1381,7 +1475,11 @@ async def lead_extract_node(state: HuntState) -> dict:
     # ── Verify emails via MX record check (concurrent) ───────────────────
     # Remove emails whose domains have no MX records, indicating the domain
     # cannot receive email (likely invalid or expired).
-    verifier = EmailVerifierTool()
+    # Verification spends from the same hunt-wide ceiling as the search
+    # channels. Address verification is the most expensive call in the
+    # pipeline, so it MUST be budget-guarded — otherwise a hunt that
+    # extracts many leads could drain the account on verification alone.
+    verifier = EmailVerifierTool(budget=_hunt_budget(settings, hunt_id))
     new_leads = list(await asyncio.gather(
         *[_verify_lead_emails(lead, verifier) for lead in new_leads]
     ))

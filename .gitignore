@@ -5,8 +5,17 @@
 # ── Secrets / Environment ────────────────────────────────────
 .env
 .env.local
+.env.bak*
+.env.*.bak*
 .env.*.local
 *.secret
+
+# ── Local backups ─────────────────────────────────────────────
+# Ad-hoc copies taken before risky edits. They are working copies, not
+# history — git already records the real versions.
+*.bak
+*.bak-*
+*.db.bak-*
 
 # ── Python ──────────────────────────────────────────────────
 __pycache__/
@@ -115,3 +124,20 @@ license-server/.env
 /20261029-010847.png
 /WechatIMG1660.jpeg
 /WechatIMG1661.jpeg
+
+# ============================================================
+# 追加（2026-12-06 实施阶段）：运行时产物与本地敏感数据不入库
+# ============================================================
+# 线索目录产物（含真实线索联系方式，禁止入库）
+backend/output/
+# Twenty 邮件草稿备份（含真实邮件草稿正文）
+backend/.tw_drafts_backup_*.json
+# 模板种子缓存（运行时生成）
+backend/template_seed_cache.json
+# 内部试跑/评估报告（内嵌真实 hunt 线索样本）
+backend/试跑评估报告.md
+backend/多通道测试报告.md
+backend/品牌词Hunt报告.md
+
+# 轮转产生的日志分片（logrotate）不入库
+backend/uvicorn.log*

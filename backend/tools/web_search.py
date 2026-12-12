@@ -196,11 +196,18 @@ class WebSearchTool:
         self._tavily_pool = _RoundRobinPool(_parse_keys(self._settings.tavily_api_key))
         self._youcom_pool = _RoundRobinPool(_parse_keys(self._settings.youcom_api_key))
 
+        # Backend identity and display text are kept apart. The
+        # scheduler used to round-robin over strings like
+        # "Tavily(1 key(s))" and then branch on `startswith("You.com")`,
+        # which tied the control flow to the wording of a log message:
+        # reword the diagnostic and the dispatch silently changes.
+        # The cycle below runs over backend ids; the display text is
+        # derived from them for the `backend` property.
         backends = []
         if self._tavily_pool:
-            backends.append(f"Tavily({len(self._tavily_pool)} key(s))")
+            backends.append("tavily")
         if self._youcom_pool:
-            backends.append(f"You.com({len(self._youcom_pool)} key(s))")
+            backends.append("youcom")
 
         if not backends:
             raise ValueError(
@@ -208,12 +215,23 @@ class WebSearchTool:
             )
 
         self._backends = backends
-        logger.info("[WebSearch] Backends: %s", ", ".join(backends))
+        logger.info(
+            "[WebSearch] Backends: %s",
+            ", ".join(self._backend_display(b) for b in backends),
+        )
+
+    def _backend_display(self, backend_id: str) -> str:
+        """Human-readable description of a backend id."""
+        if backend_id == "tavily":
+            return f"Tavily({len(self._tavily_pool)} key(s))"
+        if backend_id == "youcom":
+            return f"You.com({len(self._youcom_pool)} key(s))"
+        return backend_id
 
     @property
     def backend(self) -> str:
         """Comma-separated active backend names."""
-        return ", ".join(self._backends)
+        return ", ".join(self._backend_display(b) for b in self._backends)
 
     async def search(
         self,
@@ -241,9 +259,9 @@ class WebSearchTool:
         with threading.Lock():
             if not hasattr(self, "_backend_cycle"):
                 self._backend_cycle = itertools.cycle(self._backends)
-            backend_name = next(self._backend_cycle)
+            backend_id = next(self._backend_cycle)
 
-        if backend_name.startswith("You.com") and self._youcom_pool:
+        if backend_id == "youcom" and self._youcom_pool:
             key = self._youcom_pool.next_key()
             return await _youcom_search(key, query, num, gl)
         elif self._tavily_pool:

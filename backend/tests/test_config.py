@@ -9,6 +9,21 @@ import pytest
 from config.settings import Settings, get_settings
 
 
+@pytest.fixture(autouse=True)
+def _isolate_environment(monkeypatch):
+    """Run these tests against a clean environment.
+
+    `Settings(_env_file=None)` still reads os.environ, so any variable
+    left behind by another test would leak into the "default value"
+    assertions. Clearing the environment makes these tests independent of
+    execution order and of the developer's local .env.
+    """
+    for key in list(os.environ):
+        if key.isupper():
+            monkeypatch.delenv(key, raising=False)
+    yield
+
+
 class TestSettingsDefaults:
     """Verify all default values are correctly set."""
 

@@ -22,6 +22,7 @@ from agents.search_agent import search_node
 from agents.lead_extract_agent import lead_extract_node, set_progress_callback
 from agents.email_craft_agent import email_craft_node
 from config.settings import get_settings
+from emailing.approval import hunt_sequence_is_send_approved
 from emailing.template_pipeline import compose_template_plan, extract_template_profile
 from emailing.imap_client import search_recent_replies
 from emailing.readiness import ensure_imap_ready, ensure_imap_tested, ensure_smtp_ready
@@ -31,6 +32,7 @@ from api.hunt_store import load_all_hunts, save_hunt, now_iso
 from api.security import require_api_access
 from graph.builder import build_graph
 from graph.evaluate import evaluate_progress, should_continue_hunting, _build_keyword_performance
+from integration.factsales import publish_hunt_run
 from observability.cost_tracker import get_tracker, remove_tracker
 
 logger = logging.getLogger(__name__)
@@ -409,15 +411,8 @@ async def _prepare_template_seed(request: TemplateSeedRequest) -> dict[str, Any]
 
 
 def _sequence_is_send_approved(sequence: dict[str, Any]) -> bool:
-    manual_review = sequence.get("manual_review")
-    if isinstance(manual_review, dict):
-        if manual_review.get("decision") == "approved":
-            return True
-        if manual_review.get("decision") == "rejected":
-            return False
-    if not bool(getattr(get_settings(), "email_require_approval_before_send", True)):
-        return True
-    return bool(sequence.get("auto_send_eligible"))
+    # The scheduler enforces the same rule at send time (emailing/approval.py).
+    return hunt_sequence_is_send_approved(sequence, get_settings())
 
 
 def _sequence_recipient(sequence: dict[str, Any]) -> str:
@@ -730,6 +725,9 @@ async def _run_hunt(hunt_id: str, request: HuntRequest) -> None:
             "hunt_round": accumulated.get("hunt_round", 0),
         })
 
+        await publish_hunt_run(hunt_id, _hunts[hunt_id])
+        save_hunt(hunt_id, _hunts[hunt_id])
+
     except HuntCancelledError as e:
         logger.warning("[Hunt %s] Cancelled: %s", hunt_id[:8], e)
         cost_summary = get_tracker(hunt_id).to_summary()
@@ -976,6 +974,9 @@ async def _run_resume_hunt(hunt_id: str, request: ResumeRequest, prior_result: d
             "email_sequences_count": len(accumulated.get("email_sequences", [])),
             "hunt_round": accumulated.get("hunt_round", 0),
         })
+
+        await publish_hunt_run(hunt_id, _hunts[hunt_id])
+        save_hunt(hunt_id, _hunts[hunt_id])
 
     except HuntCancelledError as e:
         logger.warning("[Hunt %s] Resume cancelled: %s", hunt_id[:8], e)

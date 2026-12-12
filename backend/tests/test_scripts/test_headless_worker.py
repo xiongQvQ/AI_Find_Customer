@@ -143,6 +143,41 @@ def test_run_cycle_skips_campaign_when_disabled(monkeypatch):
     assert result["campaign"] is None
 
 
+def test_run_cycle_still_succeeds_when_the_completion_notification_is_refused(monkeypatch):
+    class Args(_Args):
+        api_base_url = "http://127.0.0.1:8000"
+        api_token = ""
+        request_timeout_seconds = 30
+        status_poll_seconds = 0
+        auto_start_campaign = False
+        campaign_name_prefix = "Auto Campaign"
+
+    responses = [
+        {"template_seed": {"source": "pre_generated", "template_profile": {}, "template_plan": {}}},
+        {"hunt_id": "hunt-xyz"},
+        {"status": "completed", "current_stage": "email_craft", "leads_count": 100, "email_sequences_count": 3},
+        {"status": "completed", "leads": [{"company_name": "Acme"}], "email_sequences": [{}]},
+    ]
+    notifications: list[str] = []
+
+    def fake_request_json(*, method, base_url, path, api_token, payload=None, timeout_seconds=60):
+        return responses.pop(0)
+
+    def notify(text):
+        notifications.append(text)
+        if "任务结束" in text:
+            raise RuntimeError("Feishu webhook rejected the message: code=19001")
+
+    monkeypatch.setattr("scripts.headless_worker._request_json", fake_request_json)
+    monkeypatch.setattr("scripts.headless_worker._notify_feishu", notify)
+
+    result = run_cycle(Args())
+
+    assert result["hunt_id"] == "hunt-xyz"
+    # The job did succeed; a refused notification must not re-report it as failed.
+    assert not any("任务失败" in item for item in notifications)
+
+
 def test_run_cycle_sends_immediate_failure_notification_when_hunt_creation_fails(monkeypatch):
     class Args(_Args):
         api_base_url = "http://127.0.0.1:8000"

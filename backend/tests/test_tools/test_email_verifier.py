@@ -4,7 +4,18 @@ from unittest.mock import patch
 
 import pytest
 
+from config.settings import get_settings
 from tools.email_verifier import EmailVerifierTool, _has_valid_syntax, _get_mx_records
+
+
+@pytest.fixture(autouse=True)
+def _no_treg(monkeypatch):
+    """These tests cover the legacy MX path — keep treg out of the way.
+
+    get_settings() returns a cached global instance; monkeypatch restores the
+    real key (from .env) after each test.
+    """
+    monkeypatch.setattr(get_settings(), "treg_api_key", "")
 
 
 class TestHasValidSyntax:

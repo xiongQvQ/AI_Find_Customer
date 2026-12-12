@@ -13,7 +13,10 @@ from api.hunt_store import load_hunt, save_hunt, now_iso
 from api.security import require_api_access
 from config.settings import get_settings
 from emailing.readiness import ensure_imap_tested, ensure_smtp_ready, ensure_smtp_tested
+from emailing.booking import resolve_booking_offer
+from emailing.calcom_sync import fetch_bookings, sync_all_bookings
 from emailing.reply_detector import run_reply_detection_once
+from emailing.reply_response_runner import run_reply_response_once
 from emailing.scheduler import run_scheduler_once
 from emailing.policy import expand_email_targets
 from emailing.store import EmailStore
@@ -344,3 +347,80 @@ async def run_email_reply_check():
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     account = _default_account(store)
     return await run_reply_detection_once(store, account)
+
+
+@router.post("/email-replies/respond", dependencies=[Depends(require_api_access)])
+async def run_email_reply_response():
+    """Answer pending inbound replies once (classification + draft + send)."""
+    store = _store()
+    settings = get_settings()
+    if not bool(settings.email_reply_auto_response_enabled):
+        raise HTTPException(
+            status_code=409,
+            detail="EMAIL_REPLY_AUTO_RESPONSE_ENABLED is off — enable it before triggering a response run.",
+        )
+    try:
+        ensure_smtp_tested(settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    account = _default_account(store)
+    return await run_reply_response_once(store, account)
+
+
+@router.get("/email-replies/responses", dependencies=[Depends(require_api_access)])
+async def list_email_reply_responses(status: str | None = None, limit: int = 100):
+    """List recorded auto-replies — sent, held for review, skipped and failed."""
+    store = _store()
+    return {"responses": store.list_reply_responses(status=status, limit=limit)}
+
+
+@router.get("/email-replies/booking", dependencies=[Depends(require_api_access)])
+async def get_email_booking_offer():
+    """Report the booking link that will be embedded in meeting-request replies."""
+    settings = get_settings()
+    offer = resolve_booking_offer(settings)
+    return {
+        "available": offer.available,
+        "provider": offer.provider,
+        "label": offer.label,
+        "duration_minutes": offer.duration_minutes,
+        "url": offer.url,
+    }
+
+
+@router.post("/email-replies/booking/sync", dependencies=[Depends(require_api_access)])
+async def sync_calcom_bookings():
+    """Pull Cal.com bookings into Twenty right now.
+
+    The background loop does this every few minutes; this endpoint exists
+    for verification and for immediately syncing a booking that just came
+    in. It is idempotent — a booking that is already mirrored is skipped.
+    """
+    import asyncio
+
+    summary = await asyncio.to_thread(sync_all_bookings)
+    return summary
+
+
+@router.get("/email-replies/booking/list", dependencies=[Depends(require_api_access)])
+async def list_calcom_bookings():
+    """List the Cal.com bookings the sync would consider."""
+    import asyncio
+
+    bookings = await asyncio.to_thread(fetch_bookings)
+    return {
+        "count": len(bookings),
+        "bookings": [
+            {
+                "uid": b.uid,
+                "title": b.title,
+                "attendee_email": b.attendee_email,
+                "attendee_name": b.attendee_name,
+                "starts_at": b.starts_at,
+                "ends_at": b.ends_at,
+                "location": b.location,
+                "event_type_id": b.event_type_id,
+            }
+            for b in bookings
+        ],
+    }

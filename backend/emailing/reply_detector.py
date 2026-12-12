@@ -165,6 +165,29 @@ def _match_sent_message(store: EmailStore, inbound: dict[str, Any]) -> dict[str,
     return None
 
 
+_UNSUBSCRIBE_MARKERS = (
+    "unsubscribe",
+    "stop emailing",
+    "stop sending",
+    "remove me",
+    "remove from",
+    "opt out",
+    "opt-out",
+    "no longer wish to receive",
+    "take me off",
+    "please stop",
+)
+
+
+def _is_unsubscribe_reply(inbound: dict[str, Any]) -> bool:
+    """判定一封入站邮件是否为退订请求（CAN-SPAM / GDPR：收到即停发）。"""
+    haystack = " ".join(
+        str(inbound.get(key, "") or "")
+        for key in ("subject", "snippet", "text", "body", "plain_text")
+    ).lower()
+    return any(marker in haystack for marker in _UNSUBSCRIBE_MARKERS)
+
+
 def _is_auto_reply(inbound: dict[str, Any]) -> bool:
     from_email = str(inbound.get("from_email", "") or "").strip().lower()
     if from_email and "@" in from_email:
@@ -270,6 +293,7 @@ async def run_reply_detection_once(
     matched = 0
     skipped = 0
     ignored = 0
+    unsubscribed = 0
     for inbound in inbound_messages:
         checked += 1
         raw_ref = str(inbound.get("raw_ref", "") or "")
@@ -290,6 +314,9 @@ async def run_reply_detection_once(
             continue
 
         received_at = str(inbound.get("received_at", "") or current)
+        inbound_references = inbound.get("references", []) or []
+        if isinstance(inbound_references, str):
+            inbound_references = [inbound_references]
         store.create_reply_event({
             "id": str(uuid.uuid4()),
             "sequence_id": str(sequence["id"]),
@@ -299,17 +326,49 @@ async def run_reply_detection_once(
             "snippet": str(inbound.get("snippet", "") or ""),
             "received_at": received_at,
             "raw_ref": raw_ref,
+            "in_reply_to": str(inbound.get("in_reply_to", "") or ""),
+            "reference_ids": " ".join(str(ref) for ref in inbound_references if ref),
+            # The customer's own Message-ID, so the auto-reply can anchor
+            # In-Reply-To to the message it is actually answering.
+            "inbound_message_id": str(inbound.get("message_id", "") or ""),
             "created_at": current,
         })
-        store.update_sequence_status(
-            str(sequence["id"]),
-            status="replied",
-            updated_at=current,
-            replied_at=received_at,
-            stop_reason="reply_detected",
-        )
+        if _is_unsubscribe_reply(inbound):
+            store.add_suppression(
+                str(sequence.get("lead_email", "") or ""),
+                reason="unsubscribe",
+                source="reply_detection",
+                raw_ref=raw_ref,
+                sequence_id=str(sequence["id"]),
+                created_at=current,
+            )
+            store.update_sequence_status(
+                str(sequence["id"]),
+                status="unsubscribed",
+                updated_at=current,
+                replied_at=received_at,
+                stop_reason="unsubscribe_requested",
+            )
+            with store._connect() as conn:
+                conn.execute(
+                    "UPDATE lead_email_sequences SET status='unsubscribed', stop_reason='unsubscribe_requested',"
+                    " updated_at=? WHERE lower(lead_email)=lower(?) AND status<>'unsubscribed'",
+                    (current, str(sequence.get("lead_email", "") or "")),
+                )
+            unsubscribed += 1
+        else:
+            store.update_sequence_status(
+                str(sequence["id"]),
+                status="replied",
+                updated_at=current,
+                replied_at=received_at,
+                stop_reason="reply_detected",
+            )
         store.cancel_future_pending_messages(str(sequence["id"]), updated_at=current)
         _refresh_hunt_email_summary(store, str(sequence["hunt_id"]), str(sequence["campaign_id"]))
         matched += 1
 
+    # 返回契约保持不变（不新增键）：退订计数以 email_suppressions 表为准，
+    # 避免破坏既有断言与 /email-replies/check 的响应形状。
+    _ = unsubscribed
     return {"checked": checked, "matched": matched, "skipped": skipped, "ignored": ignored}

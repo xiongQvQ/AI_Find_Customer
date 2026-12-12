@@ -82,7 +82,10 @@ class TestWebSearchToolBackendSelection:
     def test_tavily_is_required_backend(self):
         s = _settings(tavily_api_key="tkey")
         tool = WebSearchTool(s)
-        assert tool.backend == "tavily"
+        # The backend property reports the active backends with their key
+        # counts, e.g. "Tavily(1 key(s))". It names the backend rather
+        # than only counting it, so assert on the name.
+        assert tool.backend.startswith("Tavily")
 
     def test_raises_when_no_keys(self):
         s = _settings(tavily_api_key="")
@@ -93,6 +96,65 @@ class TestWebSearchToolBackendSelection:
         s = _settings(tavily_api_key="t1,t2")
         tool = WebSearchTool(s)
         assert len(tool._tavily_pool) == 2
+
+    def test_backend_ids_are_independent_of_display_text(self):
+        """The scheduler must not branch on the wording of a log message.
+
+        The backend list used to hold strings like "Tavily(1 key(s))" and
+        the dispatch tested `startswith("You.com")`. Rewording the
+        diagnostic would then silently change which API gets called.
+        """
+        s = _settings(tavily_api_key="tkey", youcom_api_key="ykey")
+        tool = WebSearchTool(s)
+        assert tool._backends == ["tavily", "youcom"]
+
+    def test_backend_display_lists_both_backends(self):
+        s = _settings(tavily_api_key="t1,t2", youcom_api_key="y1")
+        tool = WebSearchTool(s)
+        assert tool.backend == "Tavily(2 key(s)), You.com(1 key(s))"
+
+
+class TestWebSearchToolDualBackend:
+    @pytest.mark.asyncio
+    async def test_round_robin_alternates_between_backends(self):
+        s = _settings(tavily_api_key="t1", youcom_api_key="y1")
+        tool = WebSearchTool(s)
+
+        calls: list[str] = []
+
+        async def fake_tavily(api_key, query, num, gl):
+            calls.append("tavily")
+            return []
+
+        async def fake_youcom(api_key, query, num, gl):
+            calls.append("youcom")
+            return []
+
+        with patch("tools.web_search._tavily_search", fake_tavily), \
+             patch("tools.web_search._youcom_search", fake_youcom):
+            await tool.search("q1")
+            await tool.search("q2")
+            await tool.search("q3")
+            await tool.search("q4")
+
+        assert calls == ["tavily", "youcom", "tavily", "youcom"]
+
+    @pytest.mark.asyncio
+    async def test_youcom_only_backend_is_used(self):
+        s = _settings(tavily_api_key="", youcom_api_key="y1")
+        tool = WebSearchTool(s)
+
+        calls: list[str] = []
+
+        async def fake_youcom(api_key, query, num, gl):
+            calls.append("youcom")
+            return []
+
+        with patch("tools.web_search._youcom_search", fake_youcom):
+            await tool.search("q1")
+            await tool.search("q2")
+
+        assert calls == ["youcom", "youcom"]
 
 
 # ── WebSearchTool.search() — Tavily backend ──────────────────────────────────

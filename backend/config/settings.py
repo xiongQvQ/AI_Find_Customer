@@ -122,6 +122,77 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""      # supports multiple keys: "key1,key2"
     youcom_api_key: str = ""       # supports multiple keys: "key1,key2"
     jina_api_key: str = ""
+    brave_api_key: str = ""       # https://brave.com/search/api — free 2,000 q/mo
+    exa_api_key: str = ""         # https://dashboard.exa.ai — 0 free credits/mo; multi-key: "key1,key2"
+    firecrawl_api_key: str = ""   # https://firecrawl.dev — 1,000 credits/mo per account; multi-key: "key1,key2"
+    youcom_api_key: str = ""      # https://you.com — You.com search API
+
+    # --- Treg (https://treg.to) — one token, 4000+ routed provider tools ---
+    treg_api_key: str = ""                    # team token; empty = disabled (legacy MX-only checks)
+    treg_base_url: str = "https://treg.to"
+    treg_email_verify_max_cost: float = 0.01  # USD ceiling per routed verify call
+    # Amount RESERVED from the hunt's email pool per verify call.
+    # `treg.people.email.verify` measured $0.000000 on every live call
+    # (2026-11-29), so reserving the $0.01 worst case falsely exhausted the
+    # pool and discarded four valid addresses. The ceiling above still
+    # bounds a single call; this is the spend estimate.
+    treg_email_verify_reserve_cost: float = 0.0
+    treg_email_verify_strict: bool = False    # True: only "valid" is deliverable; False: keep catch-all/unknown, drop "invalid"
+    treg_web_search_max_cost: float = 0.01    # USD ceiling per routed web-search call
+    treg_web_search_fallback: bool = True     # route empty-keyword web queries through treg when local channels come up dry
+    treg_people_search_max_cost: float = 0.02 # USD ceiling per routed people-search call
+    treg_people_search_limit: int = 5         # rows per people-search call — THE price dial (most providers bill per row)
+
+    # --- Free-source discovery (tools/free_discovery.py) ------------------
+    # Free-only discovery. Sources are priced and routed cheapest-first:
+    #   $0.000000  tomba.companies.emails.count, hunter.x.domain-finder,
+    #               companyenrich.companies.autocomplete
+    #   $0.000178  tomba.companies.search.reveal  (structured company search)
+    #   $0.000150  DDG SERP, Google Maps SERP
+    #   $0.000250  crawl4ai.web.scrape (page -> markdown)
+    #   $0.008900  tomba.companies.emails.list (real addresses, last resort)
+    # There is NO fallback to a paid provider and NO fallback to
+    # BetterContact (BC). If the free sources are dry the hunt returns empty.
+    free_discovery_enabled: bool = True
+    free_discovery_max_cost_per_hunt: float = 0.05   # hard USD ceiling per hunt
+    free_discovery_max_cost_per_call: float = 0.003  # USD ceiling per routed call
+    free_discovery_http_timeout: float = 120.0        # Maps/crawl endpoints take 35-60s
+    free_discovery_email_max_cost: float = 0.03       # ceiling for e-mail resolution only
+    free_discovery_email_max_cost_per_call: float = 0.01
+    free_discovery_email_site_probes: int = 25         # website scrapes per keyword ($0.00025 each)
+    free_discovery_email_registry_max: int = 3         # max $0.0089 registry calls per hunt
+    free_discovery_email_concurrency: int = 6         # parallel site scrapes
+    free_discovery_email_probe_without_triage: bool = True
+    free_discovery_limit: int = 25                    # max candidates per keyword
+    free_discovery_use_companies: bool = True         # tomba structured search
+    free_discovery_use_serp: bool = True              # vendor websites via DDG
+    free_discovery_use_maps: bool = True              # local business / yellow pages
+    free_discovery_use_directories: bool = True       # Kompass / ThomasNet / Europages
+    free_discovery_use_exhibitors: bool = True        # trade-show rosters
+    free_discovery_use_customs: bool = True           # Volza trade records
+
+    # Product keyword matrix — the electrolysis foot-bath (the water changes
+    # colour). "foot spa" alone is deliberately absent: it surfaces beauty
+    # salons and pedicure clinics, not equipment buyers.
+    #
+    # These are DEFAULTS ONLY. The live keywords are the ones carried by
+    # the hunt request (``product_keywords``) — change the product, change
+    # the keyword, and the free-discovery layer re-derives every query
+    # fragment from it. Nothing in tools/free_discovery.py hardcodes this
+    # product.
+    free_discovery_keywords: list[str] = [
+        "ionic cleanse foot bath",
+        "ion cleanse machine",
+        "detox foot spa machine",
+        "detox footspa",
+        "foot detox machine",
+        "ionic foot bath machine",
+        "electrolysis foot bath",
+    ]
+    # When true, a hunt that carries no explicit keyword falls back to the
+    # default matrix above. When false, such a hunt simply finds nothing
+    # from the free layer (the paid channels still run).
+    free_discovery_use_default_keywords: bool = True
 
     # --- Email ---
     email_provider_type: str = "smtp"
@@ -174,6 +245,29 @@ class Settings(BaseSettings):
     email_validation_max_revisions: int = 2
     email_review_auto_fix_rounds: int = 2
 
+    # --- Inbound reply auto-response ---
+    email_reply_auto_response_enabled: bool = False
+    email_reply_auto_response_min_confidence: float = 0.6
+    email_reply_auto_response_daily_limit: int = 10
+    # Only reply to inbound mail received AFTER this timestamp. Set it when
+    # enabling auto-response so that historical reply events (self-tests,
+    # already-handled enquiries) are never answered retroactively.
+    # Empty means "no baseline" — every unanswered reply event qualifies,
+    # which is only safe while the feature is off.
+    email_reply_auto_response_since: str = ""
+
+    # --- Meeting booking link (embedded in replies when the customer asks) ---
+    email_booking_enabled: bool = False
+    email_booking_url: str = ""
+    email_booking_provider: str = "calcom"
+    email_booking_label: str = "book a 30-minute call"
+    email_booking_duration_minutes: int = 30
+    # Poll Cal.com for bookings and mirror them into Twenty. Polling is used
+    # instead of a webhook because this host has no public ingress, so
+    # Cal.com could never reach a callback URL here.
+    email_booking_sync_enabled: bool = False
+    email_booking_sync_interval_seconds: int = 300
+
     # --- Langfuse (observability) ---
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
@@ -223,6 +317,14 @@ class Settings(BaseSettings):
     automation_consumer_status_poll_seconds: int = 15
     automation_consumer_request_timeout_seconds: int = 60
     automation_consumer_auto_start_campaign: bool = True
+
+    # --- FactSales outbound integration ---
+    # Empty webhook URL disables the publisher. The token must match
+    # FACTSALES_HUNT_INTERNAL_TOKEN in the FactSales deployment.
+    factsales_hunt_webhook_url: str = ""
+    factsales_hunt_internal_token: str = ""
+    factsales_tenant_id: str = ""
+    factsales_hunt_source_scope: str = "ai-hunter"
 
     # --- Hunt persistence ---
     hunts_dir: str = _resolve_dir("data/hunts")  # directory for JSON hunt files
