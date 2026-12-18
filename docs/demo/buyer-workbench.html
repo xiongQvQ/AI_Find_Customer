@@ -175,6 +175,18 @@ h1[tabindex="-1"]:focus{outline:none}
 #nextForm input{width:100%}#nextForm .reason{font-size:13px}
 #details{position:sticky;top:10px}
 @media(max-width:850px){#details{position:static}.batchControls{width:100%;justify-content:space-between}}
+.queryRow{display:grid;grid-template-columns:32px 122px 1fr 32px;gap:6px;align-items:center;margin:8px 0}
+#flow .queryRow select,#flow .queryRow input{padding:9px 6px;margin:0;min-width:0;font-size:13px}
+.queryRow button{padding:7px}
+#searchPlan{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+#searchPlan summary{font-size:16px;cursor:pointer}
+#probeResults p{padding:7px 0;color:#245d52;overflow-wrap:anywhere}
+#probeResults{max-height:225px;overflow:auto}
+#probeResults:not(:empty){padding:10px;background:#eff9f5;border-radius:9px}
+#details .querySource{overflow-wrap:anywhere;color:#576888;font-size:12px;margin-top:12px}
+@media(max-width:650px){.queryRow{grid-template-columns:38px 1fr 40px;margin:15px 0}
+.queryRow input{grid-row:2;grid-column:1/-1}
+#flow .queryRow input{font-size:16px}}
 </style>
 <header>
   <div class="flex top">
@@ -201,7 +213,7 @@ h1[tabindex="-1"]:focus{outline:none}
    <div class="samples"><small>试用示例</small><button type="button" id="fiber">光模块 → 巴西</button><button type="button" id="coffee">咖啡生豆 → 墨西哥</button></div>
    <div id="error" class="alert" role="alert"></div>
    <button class="primary wide" id="analyze">开始 AI 分析　→</button>
-   <p class="note">本地模拟分析，不访问官网、不上传资料。任务与复核决定保存在本机，可在挖掘历史中清除。</p>
+   <p class="note">本地模拟分析，不访问官网、不上传资料。任务、搜索词和复核决定保存在本机，可在挖掘历史中清除。</p>
   </form>
   <aside class="hero pad">
    <div class="kicker">BUYER DISCOVERY</div>
@@ -249,6 +261,14 @@ h1[tabindex="-1"]:focus{outline:none}
    </div>
    <div class="field"><label for="target">本批目标新增企业数</label><select id="target"><option>2</option><option>4</option><option selected>10</option><option>20</option><option>50</option><option>100</option></select></div>
    <label class="option"><input type="checkbox" id="emailOnly">仅保留有公开邮箱的企业</label>
+   <details open id="searchPlan">
+    <summary>搜索计划 · 关键词</summary>
+    <p class="meta">根据画像预填地图和网页搜索词，可直接使用。试搜仅匹配本地模拟目录，不访问搜索引擎。</p>
+    <div id="queries"></div>
+    <div class="samples"><button type="button" id="addQuery">＋ 添加关键词</button><button type="button" id="defaults">恢复推荐词</button><button type="button" id="probe">模拟试搜</button></div>
+    <div id="planIssue" class="alert" role="alert"></div>
+    <div id="probeResults" aria-live="polite"></div>
+   </details>
    <div id="plan" class="summary" role="status"></div>
    <div class="bar"><button type="button" id="changeAnalysis">← 修改分析</button><button id="launch" class="primary">确认 ICP，自动搜索 →</button></div>
  </form>
@@ -419,13 +439,20 @@ $("analysis").onsubmit=e=>{
   $("focus").textContent=product+" · "+country+(draft.usage?"　｜　"+draft.usage.slice(0,90):"");
   $("roles").innerHTML=roles.map(r=>`<label class="option"><input type="checkbox" value="${r}" checked><span>${r}<small>${explanations[r]}</small></span></label>`).join("");
   $("target").onchange=()=>{$("budget").value=String(Number($("target").value)/2)};
-  $("icp").onchange=estimate;
+  $("icp").onchange=e=>{
+    estimate();
+    if(e.target.closest("#roles")){
+      const previous=readPlan();
+      rebuildPlan(choices().flatMap(r=>previous.some(q=>q.role===r)?previous.filter(q=>q.role===r):seeds(draft,r)));
+    }else checkPlan();
+  };
+  rebuildPlan(choices().flatMap(r=>seeds(draft,r)));
   estimate();show("icp");
 };
 function choices(){return [...$("roles").querySelectorAll(":checked")].map(el=>el.value)}
 function estimate(){
   const roles=choices();
-  $("launch").disabled=!roles.length;
+  checkPlan();
   $("plan").textContent=roles.length?"拟搜索："+draft.country+" · "+draft.product+" · "+roles.join(" / ")+
     "。跳过已研究企业，模拟每家 $0.50，本批最多新增 "+Math.min(Number($("budget").value)*2,Number($("target").value))+" 家。达标后可在原任务继续。":"请至少选择一种买家角色。";
 }
@@ -436,11 +463,107 @@ function generic(d){
       "目录列出目标品类","产品目录："+d.product,"服务企业客户","本公司向企业客户提供批量供货。",i%3===1?"":"contact","实际需求、采购量和负责人均待确认。"];
   });
 }
+const roleTerms={
+  区域分销商:"distribuidor de fibra óptica",运营商:"provedor de internet",系统集成商:"integrador de redes",
+  烘焙商:"tostador de café",进口商:"importador de café verde",批发商:"wholesaler",品牌商:"private label"
+};
+const englishRoles={区域分销商:"distributor",运营商:"internet service provider",系统集成商:"network integrator",
+  烘焙商:"coffee roaster",进口商:"importer",批发商:"wholesaler",品牌商:"private label"};
+function seeds(d,role){
+  const local=d.kind>=0&&markets[d.kind].source===d.country;
+  const city=local?["São Paulo","Ciudad de México"][d.kind]:d.country;
+  const categoryName=d.kind===0?"optical transceiver":d.kind===1?"green coffee":d.product;
+  const country=({巴西:"Brazil",墨西哥:"Mexico",美国:"USA",德国:"Germany",英国:"UK"})[d.country]||d.country;
+  return [
+    {role,channel:"地图",text:(local?roleTerms[role]:englishRoles[role]+" "+categoryName)+" "+city},
+    {role,channel:"网页",text:categoryName+" "+englishRoles[role]+" "+country}
+  ];
+}
+function normalizeQuery(s){
+  return s.normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
+}
+function readPlan(){
+  return [...$("queries").children].map(row=>({
+    role:row.querySelector("select").value,channel:row.dataset.channel,text:row.querySelector("input").value.trim()
+  }));
+}
+function addQuery(q){
+  const row=document.createElement("div");
+  row.className="queryRow";row.dataset.channel=q.channel;
+  const role=document.createElement("select");role.setAttribute("aria-label","关键词对应的角色");
+  choices().forEach(r=>role.add(new Option(r,r)));
+  role.value=q.role;
+  const input=document.createElement("input");
+  input.value=q.text;input.maxLength=160;input.placeholder="输入搜索短语";input.setAttribute("aria-label","搜索关键词");
+  const channel=document.createElement("small");channel.textContent=q.channel;
+  const del=document.createElement("button");
+  del.type="button";del.textContent="×";del.setAttribute("aria-label","删除关键词");
+  del.onclick=()=>{row.remove();checkPlan()};
+  row.append(channel,role,input,del);$("queries").append(row);
+  return input;
+}
+function rebuildPlan(list){
+  $("queries").replaceChildren();
+  list.forEach(addQuery);
+  checkPlan();
+}
+function checkPlan(){
+  const seen=new Set(),roles=choices(),plan=readPlan();
+  let msg="";
+  for(const q of plan){
+    const key=normalizeQuery(q.text);
+    if(!key){msg="请补全或删除空白关键词。";break}
+    if(seen.has(key)){msg="关键词重复，请修改或删除。";break}
+    seen.add(key);
+  }
+  const missing=roles.filter(r=>!plan.some(q=>q.role===r));
+  if(!msg&&missing.length)msg=missing.join("、")+" 缺少搜索词，请补充或取消该画像。";
+  $("planIssue").textContent=msg;
+  $("probe").disabled=$("launch").disabled=!!msg||!roles.length;
+  $("addQuery").disabled=!roles.length;
+  $("probeResults").replaceChildren();
+}
+$("queries").oninput=checkPlan;
+$("addQuery").onclick=()=>{addQuery({role:choices()[0],channel:"网页",text:""}).focus();checkPlan()};
+$("defaults").onclick=()=>rebuildPlan(choices().flatMap(r=>seeds(draft,r)));
+function matchingQueries(row,job){
+  if(!job.queries)return [];
+  const role=row[2];
+  const corpus=normalizeQuery([...row.slice(0,9),...seeds(job,role).map(q=>q.text),job.product].join(" "));
+  return job.queries.filter(q=>{
+    if(q.role!==role)return false;
+    const words=normalizeQuery(q.text).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>1);
+    return words.length&&words.filter(w=>corpus.includes(w)).length>=Math.ceil(words.length*.6);
+  });
+}
+$("probe").onclick=()=>{
+  const job=planDraft(),pool=candidates(job);
+  const known=new Set(accounts.map(a=>a.domain));
+  const box=$("probeResults"),seen=new Set();box.replaceChildren();
+  for(const q of job.queries){
+    const matches=pool.filter(r=>matchingQueries(r,job).includes(q));
+    const sample=matches.filter((r,i)=>q.channel==="地图"?i%3!==2:i%4!==0).slice(0,5);
+    const fresh=sample.filter(r=>!known.has(domainOf(r[0]))).length;
+    const net=sample.filter(r=>!known.has(domainOf(r[0]))&&!seen.has(domainOf(r[0]))).length;
+    sample.forEach(r=>seen.add(domainOf(r[0])));
+    const line=document.createElement("p");
+    line.textContent=q.text+" · 命中 "+sample.length+" / 历史重复 "+(sample.length-fresh)+" / 词间重复 "+(fresh-net)+" / 净新增 "+net;
+    box.append(line);
+  }
+  const note=document.createElement("small");
+  note.textContent="每词最多抽取 5 家模拟企业。先扣历史，再按词序去重；试搜不消耗名额。";
+  box.prepend(note);
+};
+function planDraft(){
+  return {product:draft.product,country:draft.country,kind:draft.kind,roles:choices(),threshold:$("threshold").value,
+    emailOnly:$("emailOnly").checked,queries:readPlan(),batches:[],results:[]};
+}
+
 const historyKey="ai-hunter.demo.tasks.v1";
 const jobs=[];
 function save(){
   try{
-    const tasks=jobs.map(({product,country,roles,threshold,emailOnly,batches})=>({product,country,roles,threshold,emailOnly,batches}));
+    const tasks=jobs.map(({product,country,roles,threshold,emailOnly,queries,batches})=>({product,country,roles,threshold,emailOnly,queries,batches}));
     localStorage.setItem(historyKey,JSON.stringify({tasks,decisions:accounts.map(a=>[a.domain,a.state,!!a.checked])}));
   }catch{$("storage").textContent="浏览器未能保存任务，仅在当前页面有效。"}
 }
@@ -449,10 +572,10 @@ function restore(){
     const data=JSON.parse(localStorage.getItem(historyKey)||"null");
     if(!data)return;
     for(const row of data.tasks){
-      const {product,country,threshold,emailOnly}=row;
+      const {product,country,threshold,emailOnly,queries}=row;
       if(typeof product!=="string"||typeof country!=="string")throw Error();
       const kind=category(product),roles=roleOptions(kind).filter(r=>row.roles.includes(r));
-      const job={product,country,kind,roles,threshold,emailOnly,batches:[],results:[]};
+      const job={product,country,kind,roles,threshold,emailOnly,queries,batches:[],results:[]};
       jobs.push(job);
       for(const batch of row.batches)append(job,batch);
     }
@@ -477,15 +600,19 @@ function domainOf(name){
 function candidates(job){
   const preset=job.kind>=0&&markets[job.kind].source===job.country;
   const pool=preset?markets[job.kind].companies:generic({...job,roles:roleOptions(job.kind)});
-  return pool.concat(moreExamples(job)).filter(r=>job.roles.includes(r[2])&&(job.threshold!=="high"||r[3]==="高")&&(!job.emailOnly||r[9]));
+  const rows=pool.concat(moreExamples(job)).filter(r=>job.roles.includes(r[2])&&(job.threshold!=="high"||r[3]==="高")&&(!job.emailOnly||r[9]));
+  if(!job.queries)return rows;
+  return rows.filter(r=>matchingQueries(r,job).length);
 }
 function append(job,batch){
   const rows=candidates(job);
   for(const id of batch.ids){
     const [name,city,role,fit,why,fact,quote,extra,line,inbox,unknown]=rows[id];
+    const matches=matchingQueries(rows[id],job);
+    const source=matches.length?matches[id%matches.length]:null;
     const domain=domainOf(name);
     if(accounts.some(a=>a.domain===domain))continue;
-    const a={name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[id%colors.length],
+    const a={source,name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[id%colors.length],
       state:"pending",country:job.country,product:job.product,lang:job.kind>=0&&markets[job.kind].source===job.country&&markets[job.kind].companies.includes(rows[id])?(job.kind?"es":"pt"):"zh"};
     accounts.push(a);job.results.push(a);
   }
@@ -547,19 +674,19 @@ function revise(){
   $("analysis").requestSubmit();
   for(const el of $("roles").querySelectorAll("input"))el.checked=task.roles.includes(el.value);
   $("threshold").value=task.threshold;$("emailOnly").checked=task.emailOnly;
+  rebuildPlan(task.queries||choices().flatMap(r=>seeds(draft,r)));
   estimate();show("icp");
 }
 
 let pending;
 function prepare(){
-  const job={product:draft.product,country:draft.country,kind:draft.kind,roles:choices(),threshold:$("threshold").value,
-    emailOnly:$("emailOnly").checked,batches:[],results:[]};
+  const job=planDraft();
   return scan(job,Number($("budget").value),Number($("target").value));
 }
 function showProgress(){
   const t=pending;
   const info=[
-    ["搜索企业目录与官网",t.batch.ids.length+t.batch.skipped.length+" 家候选"],
+    ["搜索企业目录与官网",(t.job.queries?.length||0)+" 个搜索词 · "+(t.batch.ids.length+t.batch.skipped.length)+" 家候选"],
     ["与历史企业比对",t.batch.skipped.length+" 家重复，跳过研究"],
     ["检查角色、匹配程度和联系渠道",t.found.length+" 家新增"],
     ["比对引文与联系方式",t.found.length+" 家完成模拟核验，"+t.found.filter(a=>!!a[9]).length+" 家有公开邮箱"],
@@ -576,7 +703,7 @@ function advance(){
   if(!paused)clock=setTimeout(()=>{if(tick===5)finish();else{tick++;advance()}},tick===5?900:1100);
 }
 $("icp").onsubmit=e=>{
-  e.preventDefault();if(!choices().length)return;
+  e.preventDefault();checkPlan();if($("launch").disabled)return;
   startBatch(prepare());
 };
 $("stop").onclick=()=>{clearTimeout(clock);if(pending.job.batches.length)openJob(pending.job);else show("icp")};
@@ -606,7 +733,7 @@ function continueDialog(){
   const before=task.results.length;
   const remaining=candidates(task).length-task.batches.at(-1).next;
   dialog("继续挖掘",`<p>任务 #${jobs.indexOf(task)+1}　·　已累计研究 <b>${before}</b> 家</p>
-    <p class="meta">保留画像、线索和复核决定，从上次结束处继续。已研究企业会自动跳过。</p>
+    <p class="meta">沿用画像和搜索词，从上次结束处继续。已研究企业会自动跳过。</p>
     <form id="nextForm">
       <label for="more">本批再找多少家新企业？</label>
       <input type="number" id="more" min="1" max="500" required value="20" autofocus>
@@ -721,6 +848,7 @@ function renderDetails(){
   $("details").innerHTML=`
     <div class="spread"><div class="company">${logo(a)}<div><h2>${a.name}</h2><small>${a.role} · ${a.domain}</small></div></div><span class="tag ${a.state}">${statuses[a.state]}</span></div>
     <div class="reason ${a.fit==="高"?"":"weak"}"><h3>${a.fit==="高"?"✓ 优先复核":a.fit==="中"?"需补充信息":"低匹配"} · ${esc(a.product)}</h3><p>${a.why}</p></div>
+    ${a.source?`<p class="querySource">模拟命中 · ${esc(a.source.channel)}　${esc(a.source.text)}</p>`:""}
     <section><div class="spread"><h3>研究证据 · 2</h3><small>点击查看原文</small></div>
       <details open><summary>${a.fact}<small>${a.domain}/products</small></summary><blockquote lang="${a.lang}">${esc(a.quote)}</blockquote></details>
       <details><summary>${a.extra}<small>${a.domain}/about</small></summary><blockquote lang="${a.lang}">${a.line}</blockquote></details>
@@ -797,8 +925,8 @@ $("details").onclick=e=>{
 };
 $("export").onclick=()=>{
   const rows=visible();
-  const data=[["企业","产品","市场","城市","角色","匹配","决策","人工核对","理由","联系渠道","证据1","原文1","证据2","原文2","未知项","来源"],
-    ...rows.map(a=>[a.name,a.product,a.country,a.city,a.role,a.fit,statuses[a.state],a.checked?"已核对":"未核对",a.why,a.email||a.domain+"/suppliers",a.domain+"/products",a.quote,a.domain+"/about",a.line,a.unknown,"模拟数据"])];
+  const data=[["企业","产品","市场","城市","角色","匹配","决策","人工核对","搜索关键词","理由","联系渠道","证据1","原文1","证据2","原文2","未知项","来源"],
+    ...rows.map(a=>[a.name,a.product,a.country,a.city,a.role,a.fit,statuses[a.state],a.checked?"已核对":"未核对",a.source?.text||"",a.why,a.email||a.domain+"/suppliers",a.domain+"/products",a.quote,a.domain+"/about",a.line,a.unknown,"模拟数据"])];
   const csv=data.map(row=>row.map(v=>'"'+(/^[\s]*[=+@-]/.test(v)?"'"+v:v).replaceAll('"','""')+'"').join(",")).join("\r\n");
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
