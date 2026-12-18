@@ -1,0 +1,74 @@
+name: Harness CI
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements-ci.txt
+      - run: python -m pip install -r backend/requirements-ci.txt
+      - run: make test-core
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make build-web
+      - name: Smoke test standalone buyer demo
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/docs/demo/buyer-workbench.html" > "$RUNNER_TEMP/demo.html"
+          grep -q 'aria-current="step">产品资料</span>' "$RUNNER_TEMP/demo.html"
+          grep -q '客户库 · 0</button>' "$RUNNER_TEMP/demo.html"
+          grep -q 'id="result" hidden' "$RUNNER_TEMP/demo.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  delivery:
+    needs: [core, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: dist
+      - run: |
+          test -s dist/index.html
+          tar -czf frontend.tar.gz dist
+          sha256sum frontend.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delivery-${{ github.sha }}
+          path: |
+            frontend.tar.gz
+            SHA256SUMS
+          retention-days: 30
