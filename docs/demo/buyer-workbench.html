@@ -170,6 +170,11 @@ h1[tabindex="-1"]:focus{outline:none}
 #history{padding-inline:6px}
 #batchInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:12px;padding:13px 18px;margin:16px 0}
 @media(max-width:600px){nav{gap:3px}nav button{padding-inline:6px;font-size:13px}}
+.batchControls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.picker{padding-inline:20px}.picker select{font-size:13px;padding:6px 10px}
+#nextForm input{width:100%}#nextForm .reason{font-size:13px}
+#details{position:sticky;top:10px}
+@media(max-width:850px){#details{position:static}.batchControls{width:100%;justify-content:space-between}}
 </style>
 <header>
   <div class="flex top">
@@ -240,8 +245,9 @@ h1[tabindex="-1"]:focus{outline:none}
    <div id="roles"></div>
    <div class="double">
     <div class="field"><label for="threshold">初筛规则</label><select id="threshold"><option value="normal">保留高、中匹配</option><option value="high">只看高匹配</option></select></div>
-    <div class="field"><label for="budget">模拟预算上限</label><select id="budget"><option value="1">$1 · 小范围试查</option><option value="2">$2 · 优先高匹配</option><option value="5" selected>$5 · 扩大研究范围</option></select></div>
+    <div class="field"><label for="budget">模拟预算上限</label><select id="budget"><option value="1">$1 · 小范围试查</option><option value="2">$2 · 优先高匹配</option><option value="5" selected>$5 · 扩大研究范围</option><option value="10">$10 · 最多 20 家</option><option value="25">$25 · 最多 50 家</option><option value="50">$50 · 最多 100 家</option></select></div>
    </div>
+   <div class="field"><label for="target">本批目标新增企业数</label><select id="target"><option>2</option><option>4</option><option selected>10</option><option>20</option><option>50</option><option>100</option></select></div>
    <label class="option"><input type="checkbox" id="emailOnly">仅保留有公开邮箱的企业</label>
    <div id="plan" class="summary" role="status"></div>
    <div class="bar"><button type="button" id="changeAnalysis">← 修改分析</button><button id="launch" class="primary">确认 ICP，自动搜索 →</button></div>
@@ -262,11 +268,12 @@ h1[tabindex="-1"]:focus{outline:none}
       <button class="primary" id="create">＋ 新建任务</button>
     </div>
   </div>
-  <div id="batchInfo" hidden><span id="summary"></span><button class="link" id="duplicates"></button></div>
+  <div id="batchInfo" hidden><div><b id="summary"></b><div class="meta" id="ending"></div></div><div class="batchControls"><button class="link" id="duplicates"></button><button class="primary" id="moreButton">＋ 继续挖掘</button></div></div>
   <div id="overview" class="panel"></div>
   <div class="grid">
     <section class="panel" id="list">
       <div class="tools"><h2 id="heading">候选企业</h2><input type="search" id="query" aria-label="搜索公司、角色或城市" placeholder="搜索企业或城市"></div>
+      <div class="picker"><select id="batchPicker" aria-label="查看批次"></select></div>
       <div class="tabs" id="tabs"></div>
       <div class="row head" aria-hidden="true"><span>企业 / 所在地</span><span>买家角色</span><span>匹配度</span><span>决策</span></div>
       <div id="rows"></div>
@@ -411,6 +418,7 @@ $("analysis").onsubmit=e=>{
   draft={product,country,roles,kind,usage:$("use").value.trim()};
   $("focus").textContent=product+" · "+country+(draft.usage?"　｜　"+draft.usage.slice(0,90):"");
   $("roles").innerHTML=roles.map(r=>`<label class="option"><input type="checkbox" value="${r}" checked><span>${r}<small>${explanations[r]}</small></span></label>`).join("");
+  $("target").onchange=()=>{$("budget").value=String(Number($("target").value)/2)};
   $("icp").onchange=estimate;
   estimate();show("icp");
 };
@@ -419,7 +427,7 @@ function estimate(){
   const roles=choices();
   $("launch").disabled=!roles.length;
   $("plan").textContent=roles.length?"拟搜索："+draft.country+" · "+draft.product+" · "+roles.join(" / ")+
-    "。按匹配度优先研究，模拟每家 $0.50，最多 "+Number($("budget").value)*2+" 家。":"请至少选择一种买家角色。";
+    "。跳过已研究企业，模拟每家 $0.50，本批最多新增 "+Math.min(Number($("budget").value)*2,Number($("target").value))+" 家。达标后可在原任务继续。":"请至少选择一种买家角色。";
 }
 function generic(d){
   return ["Atlas Trade","Linden Co.","Meridian Group","Koru Supply","Terra Partners","Novo Market"].map((name,i)=>{
@@ -469,7 +477,7 @@ function domainOf(name){
 function candidates(job){
   const preset=job.kind>=0&&markets[job.kind].source===job.country;
   const pool=preset?markets[job.kind].companies:generic({...job,roles:roleOptions(job.kind)});
-  return pool.filter(r=>job.roles.includes(r[2])&&(job.threshold!=="high"||r[3]==="高")&&(!job.emailOnly||r[9]));
+  return pool.concat(moreExamples(job)).filter(r=>job.roles.includes(r[2])&&(job.threshold!=="high"||r[3]==="高")&&(!job.emailOnly||r[9]));
 }
 function append(job,batch){
   const rows=candidates(job);
@@ -478,7 +486,7 @@ function append(job,batch){
     const domain=domainOf(name);
     if(accounts.some(a=>a.domain===domain))continue;
     const a={name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[id%colors.length],
-      state:"pending",country:job.country,product:job.product,lang:job.kind>=0&&markets[job.kind].source===job.country?(job.kind?"es":"pt"):"zh"};
+      state:"pending",country:job.country,product:job.product,lang:job.kind>=0&&markets[job.kind].source===job.country&&markets[job.kind].companies.includes(rows[id])?(job.kind?"es":"pt"):"zh"};
     accounts.push(a);job.results.push(a);
   }
   job.batches.push(batch);
@@ -487,25 +495,25 @@ function append(job,batch){
   job.limited=batch.next<rows.length;
   job.total=[batch.next,batch.skipped.length,batch.ids.length];
 }
-function scan(job,budget){
+function scan(job,budget,target){
   const rows=candidates(job),known=new Set(accounts.map(a=>a.domain)),ids=[],skipped=[];
   let next=job.batches.at(-1)?.next||0;
-  while(next<rows.length&&ids.length<budget*2){
+  while(next<rows.length&&ids.length<Math.min(target,budget*2)){
     const id=next++,key=domainOf(rows[id][0]);
     if(known.has(key)){skipped.push(key);continue}
     known.add(key);ids.push(id);
   }
-  return {job,batch:{next,ids,skipped,budget},found:ids.map(i=>rows[i]),cost:(ids.length*.5).toFixed(2),budget,limited:next<rows.length};
+  return {job,batch:{next,ids,skipped,budget,target},found:ids.map(i=>rows[i]),cost:(ids.length*.5).toFixed(2),budget,limited:next<rows.length};
 }
 function openJob(job){
-  task=job;reset(false);show("result");
+  batchView="all";task=job;reset(false);show("result");
 }
 function historyDialog(){
   dialog("挖掘历史",'<p class="meta">按官网域名跨任务去重，包括待复核、待补证、已排除和已入库的企业。重复项不占新增名额，不收取模拟费用。</p><div id="past"></div>');
   for(const job of jobs.slice().reverse()){
     const btn=document.createElement("button");
     btn.className="past";
-    btn.textContent="#"+(jobs.indexOf(job)+1)+"　"+job.country+" · "+job.product+"　｜　"+job.results.length+" 家";
+    btn.textContent="#"+(jobs.indexOf(job)+1)+"　"+job.country+" · "+job.product+"　｜　"+job.batches.length+" 批 · "+job.results.length+" 家 · "+(job.limited?"可续挖":"已耗尽");
     btn.onclick=()=>{$("modal").close();openJob(job)};
     $("past").append(btn);
   }
@@ -546,7 +554,7 @@ let pending;
 function prepare(){
   const job={product:draft.product,country:draft.country,kind:draft.kind,roles:choices(),threshold:$("threshold").value,
     emailOnly:$("emailOnly").checked,batches:[],results:[]};
-  return scan(job,Number($("budget").value));
+  return scan(job,Number($("budget").value),Number($("target").value));
 }
 function showProgress(){
   const t=pending;
@@ -555,7 +563,7 @@ function showProgress(){
     ["与历史企业比对",t.batch.skipped.length+" 家重复，跳过研究"],
     ["检查角色、匹配程度和联系渠道",t.found.length+" 家新增"],
     ["比对引文与联系方式",t.found.length+" 家完成模拟核验，"+t.found.filter(a=>!!a[9]).length+" 家有公开邮箱"],
-    ["生成复核清单","模拟费用 $"+t.cost+" / $"+t.budget+(t.limited?" · 已达预算上限":"")]
+    ["生成复核清单","模拟费用 $"+t.cost+" / $"+t.budget+(t.limited?" · 可继续挖掘":" · 候选已耗尽")]
   ];
   $("progress").style.width=(tick*20)+"%";
   $("log").innerHTML=info.map(([label,detail],i)=>`<li class="${i>tick?"waiting":""}"><b>${i<tick?"✓":i===tick?"●":"○"}</b><span>${label}<small>${i<tick?detail:i===tick?"处理中…":"等待上一步完成"}</small></span></li>`).join("");
@@ -569,11 +577,9 @@ function advance(){
 }
 $("icp").onsubmit=e=>{
   e.preventDefault();if(!choices().length)return;
-  pending=prepare();paused=false;tick=0;
-  $("runQuery").textContent=[pending.job.country,pending.job.product,...pending.job.roles].join(" · ")+"　/　模拟搜索";
-  show("running");advance();
+  startBatch(prepare());
 };
-$("stop").onclick=()=>{clearTimeout(clock);show("icp")};
+$("stop").onclick=()=>{clearTimeout(clock);if(pending.job.batches.length)openJob(pending.job);else show("icp")};
 $("pause").onclick=()=>{paused=!paused;advance()};
 $("skip").onclick=finish;
 function finish(){
@@ -581,7 +587,67 @@ function finish(){
   const {job,batch}=pending;
   if(!jobs.includes(job))jobs.push(job);
   append(job,batch);save();openJob(job);
+  if(job.batches.length>1&&batch.ids.length){
+    batchView=String(job.batches.length-1);selected=null;render();
+  }
 }
+function moreExamples(job){
+  const stems=["Alto","Cedar","Aster","Terra","Orion","Riva","Polar","Vista","Aqua","Lago","Forte","Cobalt","Maris","Sol","Onda","Vento","Evo","Nova","Pico","Monte"];
+  const names=["Bridge","Partners","Global","Pacific","West","East","Prime","Capital","Plus","North","One","South","Central","United","World"];
+  const roles=roleOptions(job.kind);
+  return Array.from({length:300},(_,i)=>{
+    const role=roles[i%roles.length],name=stems[i%stems.length]+" "+names[Math.floor(i/stems.length)]+(job.kind===0?" Networks":job.kind===1?" Coffee":"");
+    return [name,job.country,role,i%4===3?"中":"高","模拟目录中的角色与目标画像相符，采购计划仍需核实。",
+      "示例目录涉及目标产品","目录品类："+job.product,"企业渠道类型","企业自述："+role,
+      i%5===3?"":"contact","实际采购意向、负责人和时间未知。"];
+  });
+}
+function continueDialog(){
+  const before=task.results.length;
+  const remaining=candidates(task).length-task.batches.at(-1).next;
+  dialog("继续挖掘",`<p>任务 #${jobs.indexOf(task)+1}　·　已累计研究 <b>${before}</b> 家</p>
+    <p class="meta">保留画像、线索和复核决定，从上次结束处继续。已研究企业会自动跳过。</p>
+    <form id="nextForm">
+      <label for="more">本批再找多少家新企业？</label>
+      <input type="number" id="more" min="1" max="500" required value="20" autofocus>
+      <div class="samples">${[10,20,50,100].map(n=>`<button type="button" data-more="${n}">再找 ${n} 家</button>`).join("")}</div>
+      <div class="reason" id="forecast" role="status"></div>
+      <p class="meta">当前模拟池尚有 ${remaining} 家待检查，可能包含历史重复。候选耗尽会停止，按实际新增计费。</p>
+      <button class="primary wide" type="submit">开始续挖 →</button>
+    </form>`);
+  function forecast(){
+    const n=$("more").valueAsNumber;
+    $("forecast").textContent=$("more").validity.valid?"累计目标 "+before+" → "+(before+n)+" 家 · 本批模拟费用上限 $"+(n*.5).toFixed(2):"请输入 1 到 500 的整数";
+  }
+  $("more").oninput=forecast;
+  $("nextForm").onclick=e=>{if(e.target.dataset.more){$("more").value=e.target.dataset.more;forecast()}};
+  forecast();
+  $("nextForm").onsubmit=e=>{
+    e.preventDefault();
+    const n=$("more").valueAsNumber;
+    $("modal").close();
+    startBatch(scan(task,n*.5,n));
+  };
+}
+$("moreButton").onclick=continueDialog;
+let batchView="all";
+$("batchPicker").onchange=e=>{
+  batchView=e.target.value;filter="all";selected=null;$("query").value="";render();
+};
+function batchRows(){
+  if(batchView==="all")return task.results;
+  const index=Number(batchView);
+  const start=task.batches.slice(0,index).reduce((sum,b)=>sum+b.ids.length,0);
+  return task.results.slice(start,start+task.batches[index].ids.length);
+}
+function startBatch(next){
+  pending=next;paused=false;tick=0;
+  const job=next.job;
+  $("stop").textContent=job.batches.length?"取消续挖":"返回调整画像";
+  $("runQuery").textContent=[job.country,job.product,...job.roles].join(" · ")+"　/　第 "+(job.batches.length+1)+" 批 · 目标新增 "+next.batch.target+" 家";
+  show("running");advance();
+}
+
 let previous="start";
 $("work").onclick=()=>{
   if(stage==="library"){if(previous==="result")reset(false);show(previous)}
@@ -597,7 +663,7 @@ $("create").onclick=()=>{
 };
 $("revise").onclick=revise;
 function scope(){
-  return library?accounts.filter(a=>a.state==="saved"):task.results;
+  return library?accounts.filter(a=>a.state==="saved"):batchRows();
 }
 function esc(value){
   const node=document.createElement("span");node.textContent=value;return node.innerHTML;
@@ -617,22 +683,28 @@ function metric(label,value,i){
 }
 function render(){
   const group=scope(),rows=visible(),run=task;
+  $("batchPicker").hidden=library||run.batches.length<2;
   $("batchInfo").hidden=$("revise").hidden=library;
   if(!library){
     const last=run.batches.at(-1);
-    $("summary").textContent="任务 #"+(jobs.indexOf(run)+1)+"　·　本批新增 "+last.ids.length+" 家　·　累计 "+group.length+" 家";
+    $("summary").textContent="任务 #"+(jobs.indexOf(run)+1)+"　·　第 "+run.batches.length+" 批新增 "+last.ids.length+" 家　·　累计 "+run.results.length+" 家";
+    $("ending").textContent=(run.limited?(last.ids.length>=last.target?"本批目标已达成":"本批预算已用完")+"，可从断点继续。":"当前画像的模拟候选已耗尽，可调整画像新建任务。")+" 本批费用 $"+(last.ids.length*.5).toFixed(2);
+    $("moreButton").disabled=!run.limited;
+    $("moreButton").textContent=run.limited?"＋ 继续挖掘":"候选已耗尽";
+    $("batchPicker").innerHTML='<option value="all">全部批次 · '+run.results.length+' 家</option>'+run.batches.map((b,i)=>'<option value="'+i+'">第 '+(i+1)+' 批 · 新增 '+b.ids.length+' 家 · 跳过 '+b.skipped.length+' 家</option>').reverse().join("");
+    $("batchPicker").value=batchView;
     $("duplicates").textContent="跳过历史重复 "+last.skipped.length+" 家"+(last.skipped.length?" →":"");
     $("duplicates").disabled=!last.skipped.length;
   }
   $("title").textContent=library?"客户库":run.country+" · "+run.product;
-  $("subtitle").textContent=library?"已确认跟进的企业 · 可按筛选结果导出":run.roles.join(" / ")+"　·　"+(run.limited?"已达预算上限":"研究完成")+"　·　模拟结果";
+  $("subtitle").textContent=library?"已确认跟进的企业 · 可按筛选结果导出":run.roles.join(" / ")+"　·　"+(run.limited?"本批完成":"研究完成")+"　·　模拟结果";
   $("work").setAttribute("aria-pressed",!library);
   $("library").setAttribute("aria-pressed",library);
   $("library").textContent="客户库 · "+accounts.filter(a=>a.state==="saved").length;
   $("overview").style.display=library?"none":"";
-  if(!library)$("overview").innerHTML=["已检查候选","本批重复","本批新增","累计研究"].map((k,i)=>metric(k,[...run.total,group.length][i],i)).join("")+
+  if(!library)$("overview").innerHTML=["累计检查","最近批重复","最近批新增","累计研究"].map((k,i)=>metric(k,[...run.total,run.results.length][i],i)).join("")+
     `<div class="cost"><div class="label">研究预算 · USD</div><b>$${run.cost}</b> <small>/ $${run.budget.toFixed(2)}</small><div class="track"><div style="width:${Number(run.cost)*100/run.budget}%"></div></div></div>`;
-  $("heading").textContent=library?"已入库企业":"候选企业";
+  $("heading").textContent=library?"已入库企业":batchView==="all"?"候选企业":"第 "+(Number(batchView)+1)+" 批";
   $("tabs").innerHTML=library?"":Object.entries({all:"全部",...statuses}).map(([k,v])=>
     `<button data-tab="${k}" aria-pressed="${filter===k}">${v} ${group.filter(a=>k==="all"||a.state===k).length}</button>`).join("");
   if(!rows.includes(selected))selected=rows[0];
