@@ -38,6 +38,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make build-web
+      - name: Smoke test standalone buyer demo
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/docs/demo/buyer-workbench.html" > "$RUNNER_TEMP/demo.html"
+          grep -q 'data-index="7"' "$RUNNER_TEMP/demo.html"
+          grep -q '<h2>Nexo Fiber</h2>' "$RUNNER_TEMP/demo.html"
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-${{ github.sha }}
