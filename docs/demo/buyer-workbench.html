@@ -166,11 +166,15 @@ h1[tabindex="-1"]:focus{outline:none}
 .checkLine{display:flex;align-items:center;gap:8px;font-size:13px;background:#f5f8fd;padding:10px;border-radius:8px;cursor:pointer}
 #insight{margin-top:8px;color:#25416c}
 #notice{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.past{width:100%;white-space:normal;text-align:left;justify-content:start;margin-bottom:9px;overflow-wrap:anywhere}
+#history{padding-inline:6px}
+#batchInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:12px;padding:13px 18px;margin:16px 0}
+@media(max-width:600px){nav{gap:3px}nav button{padding-inline:6px;font-size:13px}}
 </style>
 <header>
   <div class="flex top">
     <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2659df"/><path d="M6 26 16 8h6L12 26zm11 0 6-11 7 11z" fill="white"/></svg>AI Hunter <span class="tag" style="letter-spacing:0;font-size:11px">2.0</span></div>
-    <nav aria-label="工作区"><button id="work" aria-pressed="true">买家发现</button><button id="library" aria-pressed="false">客户库</button></nav>
+    <nav aria-label="工作区"><button id="work" aria-pressed="true">买家发现</button><button id="history">挖掘历史</button><button id="library" aria-pressed="false">客户库</button></nav>
   </div>
   <div class="user"><span class="tag">离线演示 · 模拟数据</span><span class="avatar">XQ</span></div>
 </header>
@@ -192,7 +196,7 @@ h1[tabindex="-1"]:focus{outline:none}
    <div class="samples"><small>试用示例</small><button type="button" id="fiber">光模块 → 巴西</button><button type="button" id="coffee">咖啡生豆 → 墨西哥</button></div>
    <div id="error" class="alert" role="alert"></div>
    <button class="primary wide" id="analyze">开始 AI 分析　→</button>
-   <p class="note">本地模拟分析，不访问官网、不上传资料。刷新后清空。</p>
+   <p class="note">本地模拟分析，不访问官网、不上传资料。任务与复核决定保存在本机，可在挖掘历史中清除。</p>
   </form>
   <aside class="hero pad">
    <div class="kicker">BUYER DISCOVERY</div>
@@ -254,10 +258,11 @@ h1[tabindex="-1"]:focus{outline:none}
   <div class="spread title">
     <div><h1 id="title"></h1><div id="subtitle" class="meta"></div></div>
     <div class="flex">
-      <button id="revise">调整 ICP</button><button id="export" title="导出当前筛选结果"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 CSV</button>
+      <button id="revise">调整画像新建</button><button id="export" title="导出当前筛选结果"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 CSV</button>
       <button class="primary" id="create">＋ 新建任务</button>
     </div>
   </div>
+  <div id="batchInfo" hidden><span id="summary"></span><button class="link" id="duplicates"></button></div>
   <div id="overview" class="panel"></div>
   <div class="grid">
     <section class="panel" id="list">
@@ -269,7 +274,7 @@ h1[tabindex="-1"]:focus{outline:none}
     <aside id="details" class="panel" aria-label="企业研究档案" tabindex="-1"></aside>
   </div>
   </div>
-  <footer>离线交互原型 · 企业、引文、渠道和费用均为模拟值。数据只在当前页面保留。</footer>
+  <footer>离线交互原型 · 企业、引文、渠道和费用均为模拟值。<span id="storage">任务与客户库保存在本机浏览器。</span></footer>
 </main>
 <dialog id="modal" aria-labelledby="caption">
   <div class="spread"><h2 id="caption"></h2><button aria-label="关闭" id="closeModal">×</button></div>
@@ -321,7 +326,7 @@ function show(next){
   $("library").textContent="客户库 · "+accounts.filter(a=>a.state==="saved").length;
   $("library").setAttribute("aria-pressed",next==="library");
   $("work").setAttribute("aria-pressed",next!=="library");
-  $("library").disabled=["thinking","running"].includes(next);
+  $("history").disabled=$("library").disabled=["thinking","running"].includes(next);
   window.scrollTo(0,0);
   const heading=document.querySelector(n===4?"#title":"#"+next+" h1");
   if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
@@ -402,7 +407,7 @@ $("analysis").onsubmit=e=>{
     if(!$(key).value.trim()){$(key).value="";$(key).reportValidity();return}
   }
   const product=$("product").value.trim(),country=$("country").value.trim(),kind=category(product);
-  const roles=kind<0?["进口商","批发商","品牌商"]:markets[kind].role.split("、");
+  const roles=roleOptions(kind);
   draft={product,country,roles,kind,usage:$("use").value.trim()};
   $("focus").textContent=product+" · "+country+(draft.usage?"　｜　"+draft.usage.slice(0,90):"");
   $("roles").innerHTML=roles.map(r=>`<label class="option"><input type="checkbox" value="${r}" checked><span>${r}<small>${explanations[r]}</small></span></label>`).join("");
@@ -423,21 +428,132 @@ function generic(d){
       "目录列出目标品类","产品目录："+d.product,"服务企业客户","本公司向企业客户提供批量供货。",i%3===1?"":"contact","实际需求、采购量和负责人均待确认。"];
   });
 }
+const historyKey="ai-hunter.demo.tasks.v1";
+const jobs=[];
+function save(){
+  try{
+    const tasks=jobs.map(({product,country,roles,threshold,emailOnly,batches})=>({product,country,roles,threshold,emailOnly,batches}));
+    localStorage.setItem(historyKey,JSON.stringify({tasks,decisions:accounts.map(a=>[a.domain,a.state,!!a.checked])}));
+  }catch{$("storage").textContent="浏览器未能保存任务，仅在当前页面有效。"}
+}
+function restore(){
+  try{
+    const data=JSON.parse(localStorage.getItem(historyKey)||"null");
+    if(!data)return;
+    for(const row of data.tasks){
+      const {product,country,threshold,emailOnly}=row;
+      if(typeof product!=="string"||typeof country!=="string")throw Error();
+      const kind=category(product),roles=roleOptions(kind).filter(r=>row.roles.includes(r));
+      const job={product,country,kind,roles,threshold,emailOnly,batches:[],results:[]};
+      jobs.push(job);
+      for(const batch of row.batches)append(job,batch);
+    }
+    const decisions=new Map(data.decisions.map(([key,state,checked])=>[key,{state,checked}]));
+    for(const a of accounts){
+      const d=decisions.get(a.domain);
+      if(d&&Object.hasOwn(statuses,d.state)){
+        a.checked=!!d.checked;a.state=d.state;
+      }
+    }
+  }catch{
+    jobs.length=accounts.length=0;
+    $("storage").textContent="本地历史不可用，当前页面从空任务开始。";
+  }
+}
+function roleOptions(kind){
+  return kind<0?["进口商","批发商","品牌商"]:markets[kind].role.split("、");
+}
+function domainOf(name){
+  return name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g,"")+".example";
+}
+function candidates(job){
+  const preset=job.kind>=0&&markets[job.kind].source===job.country;
+  const pool=preset?markets[job.kind].companies:generic({...job,roles:roleOptions(job.kind)});
+  return pool.filter(r=>job.roles.includes(r[2])&&(job.threshold!=="high"||r[3]==="高")&&(!job.emailOnly||r[9]));
+}
+function append(job,batch){
+  const rows=candidates(job);
+  for(const id of batch.ids){
+    const [name,city,role,fit,why,fact,quote,extra,line,inbox,unknown]=rows[id];
+    const domain=domainOf(name);
+    if(accounts.some(a=>a.domain===domain))continue;
+    const a={name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[id%colors.length],
+      state:"pending",country:job.country,product:job.product,lang:job.kind>=0&&markets[job.kind].source===job.country?(job.kind?"es":"pt"):"zh"};
+    accounts.push(a);job.results.push(a);
+  }
+  job.batches.push(batch);
+  job.budget=job.batches.reduce((sum,b)=>sum+Number(b.budget),0);
+  job.cost=(job.results.length*.5).toFixed(2);
+  job.limited=batch.next<rows.length;
+  job.total=[batch.next,batch.skipped.length,batch.ids.length];
+}
+function scan(job,budget){
+  const rows=candidates(job),known=new Set(accounts.map(a=>a.domain)),ids=[],skipped=[];
+  let next=job.batches.at(-1)?.next||0;
+  while(next<rows.length&&ids.length<budget*2){
+    const id=next++,key=domainOf(rows[id][0]);
+    if(known.has(key)){skipped.push(key);continue}
+    known.add(key);ids.push(id);
+  }
+  return {job,batch:{next,ids,skipped,budget},found:ids.map(i=>rows[i]),cost:(ids.length*.5).toFixed(2),budget,limited:next<rows.length};
+}
+function openJob(job){
+  task=job;reset(false);show("result");
+}
+function historyDialog(){
+  dialog("挖掘历史",'<p class="meta">按官网域名跨任务去重，包括待复核、待补证、已排除和已入库的企业。重复项不占新增名额，不收取模拟费用。</p><div id="past"></div>');
+  for(const job of jobs.slice().reverse()){
+    const btn=document.createElement("button");
+    btn.className="past";
+    btn.textContent="#"+(jobs.indexOf(job)+1)+"　"+job.country+" · "+job.product+"　｜　"+job.results.length+" 家";
+    btn.onclick=()=>{$("modal").close();openJob(job)};
+    $("past").append(btn);
+  }
+  if(!jobs.length){$("past").textContent="还没有完成的任务。";return}
+  const clear=document.createElement("button");
+  clear.className="link";clear.textContent="清除本机演示记录";
+  clear.onclick=()=>{
+    if(!confirm("清除本机的所有演示任务、复核记录和客户库？"))return;
+    jobs.length=accounts.length=0;save();location.reload();
+  };
+  $("past").append(clear);
+}
+$("history").onclick=historyDialog;
+$("duplicates").onclick=()=>{
+  const skipped=task.batches.at(-1).skipped;
+  dialog("本批跳过的企业",'<p class="meta">同一官网只计一次。点击企业回到首次发现它的任务。</p><div id="past"></div>');
+  for(const key of skipped){
+    const a=accounts.find(x=>x.domain===key);
+    if(!a)continue;
+    const origin=jobs.find(j=>j.results.includes(a));
+    const button=document.createElement("button");button.className="past";
+    button.textContent=a.name+" · "+a.domain+" · "+statuses[a.state]+"　#"+(jobs.indexOf(origin)+1);
+    button.onclick=()=>{$("modal").close();openJob(origin);selected=a;render();jump("details")};
+    $("past").append(button);
+  }
+};
+function revise(){
+  draft={product:task.product,country:task.country,kind:task.kind,roles:roleOptions(task.kind),usage:""};
+  $("product").value=task.product;$("country").value=task.country;$("use").value="";
+  $("basis").textContent="由历史任务创建，未保存原始输入。";$("insight").textContent="";
+  $("analysis").requestSubmit();
+  for(const el of $("roles").querySelectorAll("input"))el.checked=task.roles.includes(el.value);
+  $("threshold").value=task.threshold;$("emailOnly").checked=task.emailOnly;
+  estimate();show("icp");
+}
+
+let pending;
 function prepare(){
-  const d=draft,roles=choices(),budget=Number($("budget").value);
-  const preset=d.kind>=0&&markets[d.kind].source===d.country;
-  const pool=preset?markets[d.kind].companies:generic(d);
-  const eligible=pool.filter(r=>roles.includes(r[2])&&($("threshold").value!=="high"||r[3]==="高")&&(!$("emailOnly").checked||r[9]));
-  const found=eligible.slice(0,budget*2);
-  return {...d,roles,budget,preset,found,eligible:eligible.length,total:[pool.length*3+2,pool.length,eligible.length],
-    cost:(found.length*.5).toFixed(2),limited:found.length<eligible.length};
+  const job={product:draft.product,country:draft.country,kind:draft.kind,roles:choices(),threshold:$("threshold").value,
+    emailOnly:$("emailOnly").checked,batches:[],results:[]};
+  return scan(job,Number($("budget").value));
 }
 function showProgress(){
-  const t=task;
+  const t=pending;
   const info=[
-    ["搜索企业目录与官网",t.total[0]+" 条模拟搜索结果"],
-    ["按企业域名去重",t.total[1]+" 家独立企业"],
-    ["检查角色、匹配程度和联系渠道",t.eligible+" 家符合筛选条件"],
+    ["搜索企业目录与官网",t.batch.ids.length+t.batch.skipped.length+" 家候选"],
+    ["与历史企业比对",t.batch.skipped.length+" 家重复，跳过研究"],
+    ["检查角色、匹配程度和联系渠道",t.found.length+" 家新增"],
     ["比对引文与联系方式",t.found.length+" 家完成模拟核验，"+t.found.filter(a=>!!a[9]).length+" 家有公开邮箱"],
     ["生成复核清单","模拟费用 $"+t.cost+" / $"+t.budget+(t.limited?" · 已达预算上限":"")]
   ];
@@ -453,8 +569,8 @@ function advance(){
 }
 $("icp").onsubmit=e=>{
   e.preventDefault();if(!choices().length)return;
-  task=prepare();paused=false;tick=0;
-  $("runQuery").textContent=[task.country,task.product,...task.roles].join(" · ")+"　/　模拟搜索";
+  pending=prepare();paused=false;tick=0;
+  $("runQuery").textContent=[pending.job.country,pending.job.product,...pending.job.roles].join(" · ")+"　/　模拟搜索";
   show("running");advance();
 };
 $("stop").onclick=()=>{clearTimeout(clock);show("icp")};
@@ -462,16 +578,9 @@ $("pause").onclick=()=>{paused=!paused;advance()};
 $("skip").onclick=finish;
 function finish(){
   clearTimeout(clock);
-  const t=task;
-  t.results=t.found.map(([name,city,role,fit,why,fact,quote,extra,line,inbox,unknown],i)=>{
-    const domain=name.toLowerCase().normalize("NFD").replace(/[^a-z]/g,"")+".example";
-    const existing=accounts.find(a=>a.domain===domain&&a.country===t.country&&a.product===t.product&&a.role===role);
-    if(existing)return existing;
-    const a={name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[i],
-      state:"pending",country:t.country,product:t.product,lang:t.preset?(t.kind?"es":"pt"):"zh"};
-    accounts.push(a);return a;
-  });
-  reset(false);show("result");
+  const {job,batch}=pending;
+  if(!jobs.includes(job))jobs.push(job);
+  append(job,batch);save();openJob(job);
 }
 let previous="start";
 $("work").onclick=()=>{
@@ -486,7 +595,7 @@ $("create").onclick=()=>{
   $("fileStatus").textContent=$("error").textContent="";
   show("start");
 };
-$("revise").onclick=()=>show("icp");
+$("revise").onclick=revise;
 function scope(){
   return library?accounts.filter(a=>a.state==="saved"):task.results;
 }
@@ -508,14 +617,20 @@ function metric(label,value,i){
 }
 function render(){
   const group=scope(),rows=visible(),run=task;
-  $("revise").hidden=library;
+  $("batchInfo").hidden=$("revise").hidden=library;
+  if(!library){
+    const last=run.batches.at(-1);
+    $("summary").textContent="任务 #"+(jobs.indexOf(run)+1)+"　·　本批新增 "+last.ids.length+" 家　·　累计 "+group.length+" 家";
+    $("duplicates").textContent="跳过历史重复 "+last.skipped.length+" 家"+(last.skipped.length?" →":"");
+    $("duplicates").disabled=!last.skipped.length;
+  }
   $("title").textContent=library?"客户库":run.country+" · "+run.product;
   $("subtitle").textContent=library?"已确认跟进的企业 · 可按筛选结果导出":run.roles.join(" / ")+"　·　"+(run.limited?"已达预算上限":"研究完成")+"　·　模拟结果";
   $("work").setAttribute("aria-pressed",!library);
   $("library").setAttribute("aria-pressed",library);
   $("library").textContent="客户库 · "+accounts.filter(a=>a.state==="saved").length;
   $("overview").style.display=library?"none":"";
-  if(!library)$("overview").innerHTML=["搜索结果","独立企业","初筛通过","完成研究"].map((k,i)=>metric(k,[...run.total,group.length][i],i)).join("")+
+  if(!library)$("overview").innerHTML=["已检查候选","本批重复","本批新增","累计研究"].map((k,i)=>metric(k,[...run.total,group.length][i],i)).join("")+
     `<div class="cost"><div class="label">研究预算 · USD</div><b>$${run.cost}</b> <small>/ $${run.budget.toFixed(2)}</small><div class="track"><div style="width:${Number(run.cost)*100/run.budget}%"></div></div></div>`;
   $("heading").textContent=library?"已入库企业":"候选企业";
   $("tabs").innerHTML=library?"":Object.entries({all:"全部",...statuses}).map(([k,v])=>
@@ -525,7 +640,7 @@ function render(){
   $("rows").innerHTML=rows.map(a=>`<button class="row" data-index="${accounts.indexOf(a)}" aria-pressed="${a===selected}">
     <span class="company">${logo(a)}<span><b>${a.name}</b><small>${esc(a.city===a.country?a.city:a.city+" · "+a.country)}</small></span></span>
     <span>${a.role}</span><span class="score ${a.fit==="高"?"":a.fit==="中"?"med":"low"}"><i></i>${a.fit}匹配</span>
-    <span><span class="tag ${a.state}">${statuses[a.state]}</span></span></button>`).join("")||(group.length?'<p class="empty">没有符合条件的企业，请调整筛选。</p>':library?'<p class="empty">客户库还是空的。复核企业后点击「加入客户库」。</p>':'<p class="empty">本轮没有符合条件的公司。请调整 ICP 或放宽渠道要求。</p>');
+    <span><span class="tag ${a.state}">${statuses[a.state]}</span></span></button>`).join("")||(group.length?'<p class="empty">没有符合条件的企业，请调整筛选。</p>':library?'<p class="empty">客户库还是空的。复核企业后点击「加入客户库」。</p>':'<p class="empty">本批没有新增企业。可查看跳过的历史记录或调整画像。</p>');
   renderDetails();
 }
 function renderDetails(){
@@ -571,7 +686,7 @@ function dialog(title,html){
 $("closeModal").onclick=()=>$("modal").close();
 $("details").onchange=e=>{
   if(e.target.id==="verified"&&selected){
-    selected.checked=e.target.checked;
+    selected.checked=e.target.checked;save();
     toast(selected.checked?"已记录人工核对，采购意向仍待确认":"已取消人工核对");
   }
 };
@@ -592,7 +707,7 @@ $("details").onclick=e=>{
   }
   if(b.dataset.state){
     const a=selected,old=a.state;
-    a.state=b.dataset.state;
+    a.state=b.dataset.state;save();
     render();
     toast(a.name+" · "+statuses[a.state]);
     if(selected!==a)jump("query");else jump("details");
@@ -604,7 +719,7 @@ $("details").onclick=e=>{
     }
     const undo=document.createElement("button");
     undo.textContent="撤销";undo.style.marginLeft="10px";
-    undo.onclick=()=>{a.state=old;selected=a;render();toast("已撤销")};
+    undo.onclick=()=>{a.state=old;save();selected=a;render();toast("已撤销")};
     $("notice").append(undo);
   }
 };
@@ -619,6 +734,6 @@ $("export").onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   toast("已导出当前列表 · "+rows.length+" 家企业");
 };
-show("start");
+restore();show("start");
 </script>
 </html>
