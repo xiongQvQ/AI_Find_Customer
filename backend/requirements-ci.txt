@@ -1,0 +1,6 @@
+# Minimal offline graph and queue test environment. Keep within requirements.txt bounds.
+langgraph==0.6.11
+langchain-core>=0.3.75,<1
+pydantic-settings>=2.5,<3
+pytest>=8,<9
+pytest-asyncio>=0.24,<1
