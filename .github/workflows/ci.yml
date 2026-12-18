@@ -41,8 +41,9 @@ jobs:
       - name: Smoke test standalone buyer demo
         run: |
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/docs/demo/buyer-workbench.html" > "$RUNNER_TEMP/demo.html"
-          grep -q 'data-index="7"' "$RUNNER_TEMP/demo.html"
-          grep -q '<h2>Nexo Fiber</h2>' "$RUNNER_TEMP/demo.html"
+          grep -q 'aria-current="step">产品资料</span>' "$RUNNER_TEMP/demo.html"
+          grep -q '客户库 · 0</button>' "$RUNNER_TEMP/demo.html"
+          grep -q 'id="result" hidden' "$RUNNER_TEMP/demo.html"
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-${{ github.sha }}

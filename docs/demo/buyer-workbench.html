@@ -93,6 +93,79 @@ header{height:auto;flex-wrap:wrap;padding:14px 4% 0}.top{display:contents}nav{or
 .tools{padding:15px 14px 4px}.tabs{padding:9px 7px;gap:0}.tabs button{padding:8px}
 #details{padding:18px;scroll-margin-top:8px}.actions button{padding:10px 8px}
 .company{gap:8px}.logo{width:33px;height:33px}#details h2{font-size:17px}}
+[hidden]{display:none!important}
+body{background:linear-gradient(170deg,#eef4ff 0,#f7f9fc 480px);min-height:100vh}
+#steps{max-width:960px;display:flex;margin:0 auto 32px;align-items:center;justify-content:space-between}
+#steps span{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:550}
+#steps span:before{content:attr(data-num);display:grid;place-items:center;border-radius:50%;background:#fff;border:1px solid #d8e0ee;width:27px;height:27px;font:600 13px Arial}
+#steps i{height:1px;background:#d4deee;flex:1;margin:0 16px}
+#steps .done:before{color:var(--green);background:#ddf5ee;border-color:transparent}
+#steps .current{color:var(--blue)}
+#steps .current:before{background:var(--blue);color:white;border-color:transparent;box-shadow:0 0 0 4px #dce8ff}
+#flow{max-width:1024px;margin:0 auto}
+.start{display:grid;grid-template-columns:1.55fr 1fr;box-shadow:0 16px 48px #2642760b;border-radius:20px}
+.pad{padding:clamp(24px,3.1vw,46px)}
+.kicker{font:bold 12px Arial;letter-spacing:1.9px;color:var(--blue);margin-bottom:11px}
+#flow h1{font-size:clamp(24px,2.3vw,33px);letter-spacing:-1px;line-height:1.3}
+.intro{color:var(--muted);margin:10px 0 24px;line-height:1.8}
+#flow label,.legend{display:block;font-weight:600;margin-bottom:8px}
+#flow input:not([type=checkbox]),textarea,#flow select{width:100%;padding:12px 14px;border-radius:9px;border:1px solid #cfdaea;font:inherit;color:var(--ink);background:#fbfcff;min-width:0}
+textarea{resize:vertical;display:block}
+#flow :is(textarea,input,select):focus{outline:3px solid #e0eaff;border-color:#5c86eb}
+#flow .field{margin:16px 0}
+#flow .mini{font-size:12px;font-weight:400;color:var(--muted)}
+#flow .file{font-size:12px;max-width:100%;padding:7px;margin-top:7px}
+#flow button.primary{padding:12px 21px}
+.wide{width:100%}
+.samples{margin:17px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.samples button{font-size:12px;padding:6px 10px;color:#3159a5;background:#f4f7ff;border-color:#dce6ff}
+.hero{background:radial-gradient(ellipse at 80% 30%,#2259c3,#0c2657 70%);color:white;position:relative;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.hero svg{width:100%;height:auto;max-height:315px}
+.hero h2{font-size:21px;line-height:1.5}
+.hero p{color:#c4d8ff;line-height:1.9;font-size:13px;margin-top:12px}
+.hero .kicker{color:#9dbfff}
+.note{font-size:12px;color:var(--muted);margin-top:12px;text-align:center}
+#flow .center{max-width:740px;margin:auto}
+.double{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.double>*{min-width:0}
+.bar{margin-top:24px;padding-top:20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#flow .option{display:flex;align-items:center;gap:13px;border:1px solid var(--line);border-radius:10px;padding:13px;cursor:pointer}
+.option:has(:checked){background:#f2f6ff;border-color:#9bb8fa!important}
+.option small{display:block;font-weight:400;margin-top:2px}
+input[type=checkbox]{accent-color:var(--blue);width:18px;height:18px;flex:none}
+#flow .summary{padding:14px 17px;margin:16px 0;background:#f1f6ff;border-radius:10px;color:#2952a8;line-height:1.8;overflow-wrap:anywhere}
+#flow .alert{color:#a03b12;margin-top:8px}
+#flow .track{height:9px}
+#flow .track div{transition:width .35s}
+#log{padding:0;list-style:none}
+#log li{padding:15px 0;border-bottom:1px solid var(--line);display:flex;gap:14px}
+#log li b:first-child{color:var(--green)}
+#log li span{overflow-wrap:anywhere;min-width:0}
+#log small{display:block;line-height:1.9}
+#log .waiting{opacity:.55}
+#flow .spin{margin:24px auto;width:44px;height:44px;border-radius:50%;border:4px solid #dce6ff;border-top-color:var(--blue);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#flow .spin{animation:none}}
+#result .title{flex-wrap:wrap}
+#title,#subtitle,#details,.contact{overflow-wrap:anywhere}
+#result .title>div{min-width:0}
+#result .title .flex{flex-wrap:wrap}
+#steps span{font-size:13px}
+#notice{z-index:2}#notice button{color:var(--ink);padding:6px 9px;font-size:13px}
+@media(max-width:800px){.hero{display:none}.start{display:block}.double{grid-template-columns:1fr;gap:0}#flow .pad{padding:23px 18px}
+#steps{margin:24px 0}#steps span{font-size:11px;flex-direction:column;gap:6px}#steps i{margin:-20px 4px 0}
+#flow input,#flow textarea,#flow select{font-size:16px!important}
+#flow .bar button{flex:auto}
+#flow .samples{gap:5px}.samples button{padding:5px}
+#result .title button{padding:8px;font-size:13px}
+#steps span:before{width:24px;height:24px}
+}
+
+#focus,#runQuery{overflow-wrap:anywhere}
+h1[tabindex="-1"]:focus{outline:none}
+.checkLine{display:flex;align-items:center;gap:8px;font-size:13px;background:#f5f8fd;padding:10px;border-radius:8px;cursor:pointer}
+#insight{margin-top:8px;color:#25416c}
+#notice{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 </style>
 <header>
   <div class="flex top">
@@ -102,10 +175,86 @@ header{height:auto;flex-wrap:wrap;padding:14px 4% 0}.top{display:contents}nav{or
   <div class="user"><span class="tag">离线演示 · 模拟数据</span><span class="avatar">XQ</span></div>
 </header>
 <main>
+<div id="steps" aria-label="任务进度"></div>
+<div id="flow">
+ <section id="start" class="start panel">
+  <form id="intake" class="pad">
+   <div class="kicker">AI HUNTER &nbsp; / &nbsp; 01</div>
+   <h1>从你的产品出发，寻找海外买家</h1>
+   <p class="intro">提供官网或产品资料，先看分析结果，再决定要找哪类客户。</p>
+   <div class="field"><label for="site">公司官网</label>
+    <input id="site" inputmode="url" autocomplete="url" maxlength="240" placeholder="www.yourcompany.com"></div>
+   <div class="field"><label for="description">产品资料 <span class="mini">　可粘贴介绍或导入文本</span></label>
+    <textarea id="description" rows="4" placeholder="例如：我们生产 10G / 100G 光模块，支持多品牌交换机兼容，希望拓展巴西的分销渠道。" maxlength="6000"></textarea>
+    <label for="file" class="mini" style="margin:10px 0 0">本地文件 · TXT / MD / CSV，最大 1 MB</label>
+    <input type="file" class="file" id="file" accept=".txt,.md,.csv">
+    <small id="fileStatus" role="status"></small></div>
+   <div class="samples"><small>试用示例</small><button type="button" id="fiber">光模块 → 巴西</button><button type="button" id="coffee">咖啡生豆 → 墨西哥</button></div>
+   <div id="error" class="alert" role="alert"></div>
+   <button class="primary wide" id="analyze">开始 AI 分析　→</button>
+   <p class="note">本地模拟分析，不访问官网、不上传资料。刷新后清空。</p>
+  </form>
+  <aside class="hero pad">
+   <div class="kicker">BUYER DISCOVERY</div>
+   <svg viewBox="0 0 330 290" aria-hidden="true">
+    <defs><radialGradient id="ocean" cx=".3" cy=".2" r=".8"><stop stop-color="#649cff" stop-opacity=".72"/><stop offset="1" stop-color="#08245a" stop-opacity=".62"/></radialGradient>
+    <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#b9e5ff"/></pattern>
+    <clipPath id="circle"><circle cx="166" cy="142" r="117"/></clipPath></defs>
+    <g fill="none" stroke="#75b4ff" stroke-width=".8"><circle cx="166" cy="142" r="137" stroke-dasharray="2 5"/><circle cx="166" cy="142" r="117" fill="url(#ocean)"/>
+    <g clip-path="url(#circle)" opacity=".5">
+      <ellipse cx="166" cy="142" rx="81" ry="117"/><ellipse cx="166" cy="142" rx="35" ry="117"/>
+      <ellipse cx="166" cy="142" rx="117" ry="37"/><ellipse cx="166" cy="142" rx="117" ry="79"/>
+      <path d="M49 142H283 M166 25V259"/></g></g>
+    <g clip-path="url(#circle)" fill="url(#dots)">
+      <path d="M44 93 63 57 113 35 131 54 164 44 150 80 129 84 117 102 99 112 100 128 117 141 106 144 89 129 78 113 60 107Z M114 141 142 139 154 152 183 164 172 186 158 195 146 219 142 246 130 232 126 195 110 176 103 156Z M179 107 201 97 228 112 235 132 258 144 240 167 232 192 215 203 207 176 208 154 183 149 172 134Z M195 91 180 81 204 50 229 41 271 59 308 129 281 147 263 124 242 121 224 95 205 90Z"/>
+    </g>
+    <path d="M248 93Q161 5 87 111M248 93Q186 76 143 176M248 93Q258 126 218 143" stroke="#7fffe2" stroke-width="1.8" fill="none"/>
+    <g fill="#8effdc" stroke="#8effdc" stroke-opacity=".25" stroke-width="11"><circle cx="248" cy="93" r="5"/><circle cx="87" cy="111" r="4"/><circle cx="143" cy="176" r="4"/><circle cx="218" cy="143" r="4"/></g>
+    <g font-size="12" fill="white"><rect x="7" y="80" width="61" height="25" rx="7" fill="#092452"/><text x="20" y="97">墨西哥</text><rect x="72" y="181" width="49" height="25" rx="7" fill="#092452"/><text x="84" y="198">巴西</text></g>
+   </svg>
+   <h2>哪些公司值得你跟进？</h2>
+   <p>确认目标买家画像后，系统会模拟搜索与筛选。你可以逐家查看原文、核对联系渠道，再决定是否加入客户库。</p>
+  </aside>
+ </section>
+ <section class="panel center pad" id="thinking" hidden style="text-align:center" role="status">
+  <div class="spin"></div><h2 id="thinkingText">正在整理产品资料…</h2><p class="intro">离线演示 · 仅使用当前输入</p>
+ </section>
+ <form id="analysis" class="panel center pad" hidden>
+  <div class="kicker">PRODUCT ANALYSIS &nbsp; / &nbsp; 02</div><h1>核对 AI 产品分析</h1>
+  <p class="intro">检查产品名称与应用场景，修改后再生成买家画像。</p>
+  <div class="summary"><small id="basis"></small><div id="insight"></div></div>
+  <div class="field"><label for="product">核心产品</label><input required id="product" maxlength="72" placeholder="请补充具体产品名称"></div>
+  <div class="field"><label for="use">应用场景或卖点</label><textarea id="use" maxlength="500" rows="3" placeholder="补充你的产品用途、目标行业或供货优势"></textarea></div>
+  <label for="country">目标市场</label><input id="country" required maxlength="36" list="countries" placeholder="国家或地区">
+  <datalist id="countries"><option>巴西</option><option>墨西哥</option><option>德国</option><option>美国</option><option>法国</option></datalist>
+  <div class="bar"><button type="button" id="editInput">← 修改资料</button><button class="primary">生成买家画像 →</button></div>
+ </form>
+ <form id="icp" class="panel center pad" hidden>
+   <div class="kicker">IDEAL CUSTOMER PROFILE &nbsp; / &nbsp; 03</div>
+   <h1>确认目标买家画像</h1><p class="intro" id="focus"></p>
+   <div class="legend">谁最可能购买？ <small>可多选</small></div>
+   <div id="roles"></div>
+   <div class="double">
+    <div class="field"><label for="threshold">初筛规则</label><select id="threshold"><option value="normal">保留高、中匹配</option><option value="high">只看高匹配</option></select></div>
+    <div class="field"><label for="budget">模拟预算上限</label><select id="budget"><option value="1">$1 · 小范围试查</option><option value="2">$2 · 优先高匹配</option><option value="5" selected>$5 · 扩大研究范围</option></select></div>
+   </div>
+   <label class="option"><input type="checkbox" id="emailOnly">仅保留有公开邮箱的企业</label>
+   <div id="plan" class="summary" role="status"></div>
+   <div class="bar"><button type="button" id="changeAnalysis">← 修改分析</button><button id="launch" class="primary">确认 ICP，自动搜索 →</button></div>
+ </form>
+ <section class="panel center pad" id="running" hidden>
+   <div class="kicker">BUYER RESEARCH &nbsp; / &nbsp; 04</div><h1 id="progressTitle">正在发现买家</h1>
+   <p class="intro" id="runQuery"></p>
+   <div class="track"><div id="progress"></div></div>
+   <ol id="log" aria-live="polite"></ol>
+   <div class="bar"><button id="stop">返回调整画像</button><button id="pause">暂停</button><button class="primary" id="skip">跳到研究结果 →</button></div>
+ </section>
+</div>
+<div id="result" hidden>
   <div class="spread title">
     <div><h1 id="title"></h1><div id="subtitle" class="meta"></div></div>
     <div class="flex">
-      <button id="export" title="导出当前筛选结果"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 CSV</button>
+      <button id="revise">调整 ICP</button><button id="export" title="导出当前筛选结果"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 CSV</button>
       <button class="primary" id="create">＋ 新建任务</button>
     </div>
   </div>
@@ -119,7 +268,8 @@ header{height:auto;flex-wrap:wrap;padding:14px 4% 0}.top{display:contents}nav{or
     </section>
     <aside id="details" class="panel" aria-label="企业研究档案" tabindex="-1"></aside>
   </div>
-  <footer>所有企业、渠道、引文及运行费用均为虚构示例。操作仅在本页保留，刷新即可重置。</footer>
+  </div>
+  <footer>离线交互原型 · 企业、引文、渠道和费用均为模拟值。数据只在当前页面保留。</footer>
 </main>
 <dialog id="modal" aria-labelledby="caption">
   <div class="spread"><h2 id="caption"></h2><button aria-label="关闭" id="closeModal">×</button></div>
@@ -150,27 +300,198 @@ const markets = [
     ["Costa Sur","瓜达拉哈拉","烘焙商","中","有独立烘焙线，采购渠道不明。","小批量烘焙","Tostamos en lotes pequeños.","经营门店","Tenemos tiendas.","hola","是否直接进口尚未确认。"]
    ]}
 ];
-const accounts=markets.flatMap((m,market)=>m.companies.map(([name,city,role,fit,why,fact,quote,extra,line,inbox,unknown],i)=>{
-  const domain=name.toLowerCase().normalize("NFD").replace(/[^a-z]/g,"")+".example";
-  return {market,name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[i],
-    state:market===0?["pending","pending","review","saved","pending","review","rejected","rejected"][i]:"pending"};
-}));
-let market=0, library=false, filter="all", selected=accounts[0],timer;
+let library=false,filter="all",selected,timer,stage="start",task=null,clock,paused=false,tick=0;
+const accounts=[];
+const steps=["产品资料","AI 分析","确认 ICP","搜索核验","复核入库"];
 function toast(text){
   $("notice").textContent=text;
   clearTimeout(timer);
-  timer=setTimeout(()=>$("notice").textContent="",2800);
+  timer=setTimeout(()=>$("notice").textContent="",4000);
 }
-let profile="",budget=10;
-function batch(id,role,limit){
-  const dataset=markets[id];
-  const perCompany=Number(dataset.cost)/dataset.companies.length;
-  const eligible=accounts.filter(a=>a.market===id&&(!role||a.role===role));
-  const results=eligible.slice(0,Math.floor((limit+0.0001)/perCompany));
-  return {results,cost:(results.length*perCompany).toFixed(2),limited:eligible.length>results.length};
+function show(next){
+  $("notice").textContent="";
+  stage=next;
+  const pages=["start","thinking","analysis","icp","running"];
+  for(const id of pages)$(id).hidden=next!==id;
+  const n=next==="start"?0:next==="thinking"||next==="analysis"?1:next==="icp"?2:next==="running"?3:4;
+  $("flow").hidden=n===4;
+  $("result").hidden=n!==4;
+  $("steps").hidden=next==="library";
+  $("steps").innerHTML=steps.map((s,i)=>`<span class="${i===n?"current":i<n?"done":""}" data-num="${i<n?"✓":i+1}" ${i===n?'aria-current="step"':""}>${s}</span>`).join("<i></i>");
+  $("library").textContent="客户库 · "+accounts.filter(a=>a.state==="saved").length;
+  $("library").setAttribute("aria-pressed",next==="library");
+  $("work").setAttribute("aria-pressed",next!=="library");
+  $("library").disabled=["thinking","running"].includes(next);
+  window.scrollTo(0,0);
+  const heading=document.querySelector(n===4?"#title":"#"+next+" h1");
+  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
 }
+const samples=[
+  ["www.nexoptics.example","我们生产 10G / 100G 光模块，支持 SFP+ 和 QSFP28 封装，可为网络设备品牌提供兼容模块和 OEM 服务，计划拓展巴西渠道。"],
+  ["www.sierra-beans.example","我们出口有机咖啡生豆，提供产地追溯和小批量样品，希望与墨西哥本地烘焙厂和进口商合作。"]
+];
+function fill(i){
+  [$("site").value,$("description").value]=samples[i];
+  $("error").textContent=$("fileStatus").textContent=$("file").value="";
+  $("analyze").disabled=false;
+}
+$("fiber").onclick=()=>fill(0);
+$("coffee").onclick=()=>fill(1);
+$("file").onchange=async()=>{
+  const file=$("file").files[0];
+  if(!file)return;
+  $("error").textContent=$("fileStatus").textContent="";
+  if(file.size>1048576||!/[.](txt|md|csv)$/i.test(file.name)){
+    $("file").value="";$("error").textContent="请使用 1 MB 以内的 TXT、MD 或 CSV。";return;
+  }
+  $("analyze").disabled=true;
+  try{
+    const text=await file.text();
+    if($("file").files[0]!==file)return;
+    $("description").value=text.slice(0,6000);
+    $("fileStatus").textContent=text.length>6000?"已读取前 6000 个字符，请核对。":"已读取到上方文本框，可继续编辑。";
+  }catch{$("error").textContent="读取失败，请直接粘贴文本。"}
+  finally{$("analyze").disabled=false}
+};
+function category(text){
+  if(/咖啡|coffee|café|beans/i.test(text))return 1;
+  if(/光模块|光通信|光纤|optics|fiber|sfp|transceiver/i.test(text))return 0;
+  return -1;
+}
+$("intake").onsubmit=e=>{
+  e.preventDefault();
+  const site=$("site").value.trim(),desc=$("description").value.trim();
+  $("error").textContent="";
+  if(!site&&!desc){$("error").textContent="填写官网或产品资料即可开始，也可以选择下方示例。";$("site").focus();return}
+  let host="";
+  if(site){
+    try{
+      const url=new URL(site.includes("://")?site:"https://"+site);
+      if(!["https:","http:"].includes(url.protocol)||!url.hostname.includes(".")||url.username||url.password)throw Error();
+      host=url.hostname;
+    }catch{$("error").textContent="请填写有效官网，例如 www.example.com";$("site").focus();return}
+  }
+  const kind=category(desc||host);
+  const country=["巴西","墨西哥","德国","法国","美国","日本","加拿大","英国","澳大利亚","印度","越南"].find(c=>desc.includes(c));
+  const prefix=desc.split(/[，。；,;\n]/)[0].replace(/^(我们|本公司|公司)?(专业|主要)?(生产|主营|出口|销售|供应|提供|产品[:：])?\s*/,"");
+  $("product").value=desc&&prefix?prefix.slice(0,72):kind>=0?markets[kind].product:"";
+  $("country").value=country||(kind>=0?markets[kind].source:"");
+  $("use").value=desc.split(/[，。；,;\n]/).filter(line=>line&&!line.includes(prefix)&&!/希望|计划拓展/.test(line)).join("，").slice(0,500)||desc.slice(0,500);
+  $("basis").textContent=(host?host+" · ":"")+(desc?"已读取所填资料，以下内容由本地规则提取。":"仅根据域名关键词推测，未访问网页。请补充或核对产品信息。")+
+    (kind<0?" 将使用通用行业示例模拟搜索。":"");
+  const signals=[...new Set(desc.match(/(?:QSFP28|SFP[+]|100G|10G|OEM|ODM|小批量|样品|产地追溯|有机|批发|定制|自有品牌)/gi)||[])];
+  $("insight").textContent=(kind===0?"光通信设备 · 可从网络建设和多品牌分销两条路径寻找客户。":kind===1?"咖啡原料 · 建议先查直接采购生豆的烘焙商和进口商。":"暂未识别具体行业。可先从进口、批发和品牌采购三类渠道探索。")+
+    (signals.length?" 资料关键词："+signals.join("、"):"");
+  $("thinkingText").textContent="正在提取产品与市场线索…";
+  show("thinking");
+  setTimeout(()=>$("thinkingText").textContent="正在整理买家角色建议…",550);
+  setTimeout(()=>show("analysis"),1150);
+};
+$("editInput").onclick=()=>show("start");
+$("changeAnalysis").onclick=()=>show("analysis");
+const explanations={
+  区域分销商:"已有多品牌渠道，可能引入新供应商。",运营商:"运营自有网络，可能采购扩容与替换设备。",
+  系统集成商:"交付客户项目，可能参与设备选型。",烘焙商:"采购生豆用于自有烘焙生产。",
+  进口商:"面向本地企业批量采购和分销。",批发商:"批量进货并供应区域零售网络。",
+  品牌商:"可能需要代工或补充现有产品系列。"
+};
+let draft;
+$("analysis").onsubmit=e=>{
+  e.preventDefault();
+  for(const key of ["product","country"]){
+    if(!$(key).value.trim()){$(key).value="";$(key).reportValidity();return}
+  }
+  const product=$("product").value.trim(),country=$("country").value.trim(),kind=category(product);
+  const roles=kind<0?["进口商","批发商","品牌商"]:markets[kind].role.split("、");
+  draft={product,country,roles,kind,usage:$("use").value.trim()};
+  $("focus").textContent=product+" · "+country+(draft.usage?"　｜　"+draft.usage.slice(0,90):"");
+  $("roles").innerHTML=roles.map(r=>`<label class="option"><input type="checkbox" value="${r}" checked><span>${r}<small>${explanations[r]}</small></span></label>`).join("");
+  $("icp").onchange=estimate;
+  estimate();show("icp");
+};
+function choices(){return [...$("roles").querySelectorAll(":checked")].map(el=>el.value)}
+function estimate(){
+  const roles=choices();
+  $("launch").disabled=!roles.length;
+  $("plan").textContent=roles.length?"拟搜索："+draft.country+" · "+draft.product+" · "+roles.join(" / ")+
+    "。按匹配度优先研究，模拟每家 $0.50，最多 "+Number($("budget").value)*2+" 家。":"请至少选择一种买家角色。";
+}
+function generic(d){
+  return ["Atlas Trade","Linden Co.","Meridian Group","Koru Supply","Terra Partners","Novo Market"].map((name,i)=>{
+    const role=d.roles[i%d.roles.length];
+    return [name,d.country,role,i<2?"高":"中","模拟渠道与目标角色一致，需确认是否有新增供应商计划。",
+      "目录列出目标品类","产品目录："+d.product,"服务企业客户","本公司向企业客户提供批量供货。",i%3===1?"":"contact","实际需求、采购量和负责人均待确认。"];
+  });
+}
+function prepare(){
+  const d=draft,roles=choices(),budget=Number($("budget").value);
+  const preset=d.kind>=0&&markets[d.kind].source===d.country;
+  const pool=preset?markets[d.kind].companies:generic(d);
+  const eligible=pool.filter(r=>roles.includes(r[2])&&($("threshold").value!=="high"||r[3]==="高")&&(!$("emailOnly").checked||r[9]));
+  const found=eligible.slice(0,budget*2);
+  return {...d,roles,budget,preset,found,eligible:eligible.length,total:[pool.length*3+2,pool.length,eligible.length],
+    cost:(found.length*.5).toFixed(2),limited:found.length<eligible.length};
+}
+function showProgress(){
+  const t=task;
+  const info=[
+    ["搜索企业目录与官网",t.total[0]+" 条模拟搜索结果"],
+    ["按企业域名去重",t.total[1]+" 家独立企业"],
+    ["检查角色、匹配程度和联系渠道",t.eligible+" 家符合筛选条件"],
+    ["比对引文与联系方式",t.found.length+" 家完成模拟核验，"+t.found.filter(a=>!!a[9]).length+" 家有公开邮箱"],
+    ["生成复核清单","模拟费用 $"+t.cost+" / $"+t.budget+(t.limited?" · 已达预算上限":"")]
+  ];
+  $("progress").style.width=(tick*20)+"%";
+  $("log").innerHTML=info.map(([label,detail],i)=>`<li class="${i>tick?"waiting":""}"><b>${i<tick?"✓":i===tick?"●":"○"}</b><span>${label}<small>${i<tick?detail:i===tick?"处理中…":"等待上一步完成"}</small></span></li>`).join("");
+  $("progressTitle").textContent=tick===5?"研究完成":paused?"已暂停搜索":"正在发现与核验买家";
+  $("pause").textContent=paused?"继续搜索":"暂停";
+  $("pause").disabled=tick===5;
+}
+function advance(){
+  clearTimeout(clock);showProgress();
+  if(!paused)clock=setTimeout(()=>{if(tick===5)finish();else{tick++;advance()}},tick===5?900:1100);
+}
+$("icp").onsubmit=e=>{
+  e.preventDefault();if(!choices().length)return;
+  task=prepare();paused=false;tick=0;
+  $("runQuery").textContent=[task.country,task.product,...task.roles].join(" · ")+"　/　模拟搜索";
+  show("running");advance();
+};
+$("stop").onclick=()=>{clearTimeout(clock);show("icp")};
+$("pause").onclick=()=>{paused=!paused;advance()};
+$("skip").onclick=finish;
+function finish(){
+  clearTimeout(clock);
+  const t=task;
+  t.results=t.found.map(([name,city,role,fit,why,fact,quote,extra,line,inbox,unknown],i)=>{
+    const domain=name.toLowerCase().normalize("NFD").replace(/[^a-z]/g,"")+".example";
+    const existing=accounts.find(a=>a.domain===domain&&a.country===t.country&&a.product===t.product&&a.role===role);
+    if(existing)return existing;
+    const a={name,city,role,fit,why,fact,quote,extra,line,unknown,domain,email:inbox?inbox+"@"+domain:"",color:colors[i],
+      state:"pending",country:t.country,product:t.product,lang:t.preset?(t.kind?"es":"pt"):"zh"};
+    accounts.push(a);return a;
+  });
+  reset(false);show("result");
+}
+let previous="start";
+$("work").onclick=()=>{
+  if(stage==="library"){if(previous==="result")reset(false);show(previous)}
+};
+$("library").onclick=()=>{
+  if(stage!=="library")previous=stage;
+  reset(true);show("library");
+};
+$("create").onclick=()=>{
+  $("intake").reset();$("icp").reset();$("analyze").disabled=false;
+  $("fileStatus").textContent=$("error").textContent="";
+  show("start");
+};
+$("revise").onclick=()=>show("icp");
 function scope(){
-  return library?accounts.filter(a=>a.state==="saved"):batch(market,profile,budget).results;
+  return library?accounts.filter(a=>a.state==="saved"):task.results;
+}
+function esc(value){
+  const node=document.createElement("span");node.textContent=value;return node.innerHTML;
 }
 function visible(){
   const query=$("query").value.trim().toLowerCase();
@@ -186,24 +507,25 @@ function metric(label,value,i){
   return `<div class="metric"><span class="label">${label}</span><b>${value}</b><svg viewBox="0 0 80 40" aria-hidden="true"><defs><linearGradient id="fill${i}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 ${curves[i]} 80,40" fill="url(#fill${i})"/><polyline points="${curves[i]}" stroke="${color}" stroke-width="2" fill="none" stroke-linejoin="round"/></svg></div>`;
 }
 function render(){
-  const m=markets[market],group=scope(),rows=visible(),run=batch(market,profile,budget);
-  $("title").textContent=library?"客户库":m.title;
-  $("subtitle").textContent=library?"汇总所有示例任务中已确认跟进的企业":m.product+"　 /　"+(profile||m.role)+"　 /　"+(run.limited?"预算内部分结果":"已完成");
+  const group=scope(),rows=visible(),run=task;
+  $("revise").hidden=library;
+  $("title").textContent=library?"客户库":run.country+" · "+run.product;
+  $("subtitle").textContent=library?"已确认跟进的企业 · 可按筛选结果导出":run.roles.join(" / ")+"　·　"+(run.limited?"已达预算上限":"研究完成")+"　·　模拟结果";
   $("work").setAttribute("aria-pressed",!library);
   $("library").setAttribute("aria-pressed",library);
   $("library").textContent="客户库 · "+accounts.filter(a=>a.state==="saved").length;
   $("overview").style.display=library?"none":"";
-  $("overview").innerHTML=["搜索结果","独立企业","初筛通过","完成研究"].map((k,i)=>metric(k,[...m.total,group.length][i],i)).join("")+
-    `<div class="cost"><div class="label">研究预算 · USD</div><b>$${run.cost}</b> <small>/ $${budget.toFixed(2)}</small><div class="track"><div style="width:${Number(run.cost)*100/budget}%"></div></div></div>`;
+  if(!library)$("overview").innerHTML=["搜索结果","独立企业","初筛通过","完成研究"].map((k,i)=>metric(k,[...run.total,group.length][i],i)).join("")+
+    `<div class="cost"><div class="label">研究预算 · USD</div><b>$${run.cost}</b> <small>/ $${run.budget.toFixed(2)}</small><div class="track"><div style="width:${Number(run.cost)*100/run.budget}%"></div></div></div>`;
   $("heading").textContent=library?"已入库企业":"候选企业";
   $("tabs").innerHTML=library?"":Object.entries({all:"全部",...statuses}).map(([k,v])=>
     `<button data-tab="${k}" aria-pressed="${filter===k}">${v} ${group.filter(a=>k==="all"||a.state===k).length}</button>`).join("");
   if(!rows.includes(selected))selected=rows[0];
   $("export").disabled=!rows.length;
   $("rows").innerHTML=rows.map(a=>`<button class="row" data-index="${accounts.indexOf(a)}" aria-pressed="${a===selected}">
-    <span class="company">${logo(a)}<span><b>${a.name}</b><small>${a.city} · ${markets[a.market].source}</small></span></span>
+    <span class="company">${logo(a)}<span><b>${a.name}</b><small>${esc(a.city===a.country?a.city:a.city+" · "+a.country)}</small></span></span>
     <span>${a.role}</span><span class="score ${a.fit==="高"?"":a.fit==="中"?"med":"low"}"><i></i>${a.fit}匹配</span>
-    <span><span class="tag ${a.state}">${statuses[a.state]}</span></span></button>`).join("")||'<p class="empty">没有符合条件的企业</p>';
+    <span><span class="tag ${a.state}">${statuses[a.state]}</span></span></button>`).join("")||(group.length?'<p class="empty">没有符合条件的企业，请调整筛选。</p>':library?'<p class="empty">客户库还是空的。复核企业后点击「加入客户库」。</p>':'<p class="empty">本轮没有符合条件的公司。请调整 ICP 或放宽渠道要求。</p>');
   renderDetails();
 }
 function renderDetails(){
@@ -211,10 +533,11 @@ function renderDetails(){
   if(!a){$("details").innerHTML='<p class="empty">选择一家企业查看研究档案</p>';return}
   $("details").innerHTML=`
     <div class="spread"><div class="company">${logo(a)}<div><h2>${a.name}</h2><small>${a.role} · ${a.domain}</small></div></div><span class="tag ${a.state}">${statuses[a.state]}</span></div>
-    <div class="reason ${a.fit==="高"?"":"weak"}"><h3>${a.fit==="高"?"✓ 优先复核":a.fit==="中"?"需补充信息":"低匹配"} · ${markets[a.market].product}</h3><p>${a.why}</p></div>
+    <div class="reason ${a.fit==="高"?"":"weak"}"><h3>${a.fit==="高"?"✓ 优先复核":a.fit==="中"?"需补充信息":"低匹配"} · ${esc(a.product)}</h3><p>${a.why}</p></div>
     <section><div class="spread"><h3>研究证据 · 2</h3><small>点击查看原文</small></div>
-      <details open><summary>${a.fact}<small>${a.domain}/products</small></summary><blockquote lang="${a.market?"es":"pt"}">${a.quote}</blockquote></details>
-      <details><summary>${a.extra}<small>${a.domain}/about</small></summary><blockquote lang="${a.market?"es":"pt"}">${a.line}</blockquote></details>
+      <details open><summary>${a.fact}<small>${a.domain}/products</small></summary><blockquote lang="${a.lang}">${esc(a.quote)}</blockquote></details>
+      <details><summary>${a.extra}<small>${a.domain}/about</small></summary><blockquote lang="${a.lang}">${a.line}</blockquote></details>
+      <label class="checkLine"><input type="checkbox" id="verified" ${a.state==="saved"?"disabled":""} ${a.checked?"checked":""}>我已核对原文与买家角色</label>
     </section>
     <section><h3>公开联系渠道</h3><div class="contact">${a.email||a.domain+"/suppliers"}</div>
     <small>${a.email?"示例官网 /contact · 收件能力未知":"供应商表单 · 未发现公开邮箱"}</small></section>
@@ -231,8 +554,6 @@ function jump(id){
 function reset(showLibrary){
   library=showLibrary;filter="all";$("query").value="";selected=null;render();
 }
-$("work").onclick=()=>reset(false);
-$("library").onclick=()=>reset(true);
 $("query").oninput=render;
 $("tabs").onclick=e=>{
   const item=e.target.closest("[data-tab]");
@@ -248,34 +569,11 @@ function dialog(title,html){
   $("modal").showModal();
 }
 $("closeModal").onclick=()=>$("modal").close();
-$("create").onclick=()=>{
-  dialog("新建买家发现任务",`<p class="meta">选择示例市场，确认想找的企业。演示使用预设数据，不联网或扣费。</p>
-  <form id="task"><label>01　产品与目标市场<select autofocus id="market">${markets.map((m,i)=>`<option value="${i}" ${market===i?"selected":""}>${m.source} · ${m.product}</option>`).join("")}</select></label>
-  <label>02　目标买家画像<select id="profile"></select></label>
-  <label>03　研究预算上限（美元）<select id="budget">${[1,2,5,10].map(n=>`<option value="${n}" ${n===budget?"selected":""}>$${n}.00</option>`).join("")}</select></label>
-  <div class="reason"><h3 id="brief"></h3><small>基于预设候选池按匹配度排序，优先研究预算内的企业。已做过的复核决定会保留。</small></div>
-  <p class="meta">搜索与去重 → 画像筛选 → 证据核验 → 人工决定</p>
-  <button class="primary" style="width:100%">开始模拟发现 →</button></form>`);
-  function estimate(){
-    const run=batch(Number($("market").value),$("profile").value,Number($("budget").value));
-    $("brief").textContent="预计研究 "+run.results.length+" 家企业 · 模拟花费 $"+run.cost;
+$("details").onchange=e=>{
+  if(e.target.id==="verified"&&selected){
+    selected.checked=e.target.checked;
+    toast(selected.checked?"已记录人工核对，采购意向仍待确认":"已取消人工核对");
   }
-  $("market").onchange=()=>{
-    const m=markets[$("market").value];
-    $("profile").innerHTML='<option value="">全部角色（含对照样本）</option>'+m.role.split("、").map(r=>`<option>${r}</option>`).join("");
-    if(Number($("market").value)===market)$("profile").value=profile;
-    estimate();
-  };
-  $("profile").onchange=$("budget").onchange=estimate;
-  $("market").onchange();
-  $("task").onsubmit=e=>{
-    e.preventDefault();
-    market=Number($("market").value);
-    profile=$("profile").value;
-    budget=Number($("budget").value);
-    $("modal").close();reset(false);
-    toast("模拟研究完成 · "+scope().length+" 家企业");
-  };
 };
 $("details").onclick=e=>{
   const b=e.target.closest("button");
@@ -284,10 +582,13 @@ $("details").onclick=e=>{
   if(b.id==="trace"){
     const a=selected;
     dialog("执行轨迹 · "+a.name,`<p class="meta">模拟执行记录 · 不代表真实运行</p>
-    <ol><li>按画像检索 · ${markets[a.market].product}</li><li>合并企业域名 · ${a.domain}</li>
+    <ol><li>按画像检索 · ${esc(a.product)}</li><li>合并企业域名 · ${a.domain}</li>
     <li>提取产品和企业简介 · 2 条引文</li><li>买家角色 · ${a.role}，${a.fit}匹配</li>
     <li>联系渠道 · ${a.email?"公开邮箱":"供应商表单"}</li><li>人工决策 · ${statuses[a.state]}</li></ol>
     <p>待核实信息：${a.unknown}</p>`);
+  }
+  if(b.dataset.state==="saved"&&!selected.checked){
+    $("verified").focus();toast("请先核对原文与买家角色，再加入客户库");return;
   }
   if(b.dataset.state){
     const a=selected,old=a.state;
@@ -295,6 +596,12 @@ $("details").onclick=e=>{
     render();
     toast(a.name+" · "+statuses[a.state]);
     if(selected!==a)jump("query");else jump("details");
+    if(a.state==="saved"){
+      const view=document.createElement("button");
+      view.textContent="查看客户库";view.style.marginLeft="10px";
+      view.onclick=()=>{$("notice").textContent="";$("library").click()};
+      $("notice").append(view);
+    }
     const undo=document.createElement("button");
     undo.textContent="撤销";undo.style.marginLeft="10px";
     undo.onclick=()=>{a.state=old;selected=a;render();toast("已撤销")};
@@ -303,15 +610,15 @@ $("details").onclick=e=>{
 };
 $("export").onclick=()=>{
   const rows=visible();
-  const data=[["企业","市场","城市","角色","匹配","决策","理由","联系渠道","证据1","原文1","证据2","原文2","未知项","来源"],
-    ...rows.map(a=>[a.name,markets[a.market].source,a.city,a.role,a.fit,statuses[a.state],a.why,a.email||a.domain+"/suppliers",a.domain+"/products",a.quote,a.domain+"/about",a.line,a.unknown,"模拟数据"])];
-  const csv=data.map(row=>row.map(v=>'"'+v.replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const data=[["企业","产品","市场","城市","角色","匹配","决策","人工核对","理由","联系渠道","证据1","原文1","证据2","原文2","未知项","来源"],
+    ...rows.map(a=>[a.name,a.product,a.country,a.city,a.role,a.fit,statuses[a.state],a.checked?"已核对":"未核对",a.why,a.email||a.domain+"/suppliers",a.domain+"/products",a.quote,a.domain+"/about",a.line,a.unknown,"模拟数据"])];
+  const csv=data.map(row=>row.map(v=>'"'+(/^[\s]*[=+@-]/.test(v)?"'"+v:v).replaceAll('"','""')+'"').join(",")).join("\r\n");
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
   link.download="ai-hunter-demo.csv";link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   toast("已导出当前列表 · "+rows.length+" 家企业");
 };
-render();
+show("start");
 </script>
 </html>
